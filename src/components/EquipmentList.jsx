@@ -1,5 +1,5 @@
 // src/components/EquipmentList.jsx
-import React, { useState, useContext, useEffect } from 'react';
+import React, { useState, useContext } from 'react';
 import { Search, Plus, Download, Upload, ArrowUp, ArrowDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { statusColors } from '../utils/data';
 import { filterEquipment, sortItems, exportToCSV, getEquipmentSortOptions } from '../utils/helpers';
@@ -7,10 +7,9 @@ import AddEquipment from './AddEquipment';
 import Modal from './Modal';
 import { importEquipment } from '../services/api';
 import { DatabaseContext } from '../contexts/DatabaseContext';
-import { supabase } from '../lib/supabase/supabaseClient';
 
 const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog }) => {
-  const { equipment, setEquipment, loading: contextLoading } = useContext(DatabaseContext);
+  const { equipment, loading: contextLoading } = useContext(DatabaseContext);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortField, setSortField] = useState('name');
@@ -24,48 +23,6 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
   const isAdmin = userRole === 'admin';
-
-  // Set up real-time subscription for equipment
-  useEffect(() => {
-    console.log('Setting up real-time subscription for EquipmentList...');
-
-    const subscription = supabase
-      .channel('equipment-list-realtime')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'equipment'
-        },
-        (payload) => {
-          console.log('Equipment change detected (EquipmentList):', payload.eventType);
-
-          // Update the equipment state from context
-          if (payload.eventType === 'INSERT') {
-            setEquipment((prev) => [payload.new, ...prev]);
-          } else if (payload.eventType === 'UPDATE') {
-            setEquipment((prev) =>
-              prev.map((eq) => (eq.id === payload.new.id ? payload.new : eq))
-            );
-          } else if (payload.eventType === 'DELETE') {
-            setEquipment((prev) => prev.filter((eq) => eq.id !== payload.old.id));
-          }
-        }
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          console.log('✅ Real-time active for EquipmentList');
-        } else if (status === 'CHANNEL_ERROR') {
-          console.error('❌ Real-time subscription error for EquipmentList');
-        }
-      });
-
-    return () => {
-      console.log('Cleaning up real-time subscription for EquipmentList');
-      subscription.unsubscribe();
-    };
-  }, [setEquipment]);
 
   // Filter and sort equipment
   const filteredEquipment = filterEquipment(equipment, searchTerm, statusFilter, sortField, sortDirection);

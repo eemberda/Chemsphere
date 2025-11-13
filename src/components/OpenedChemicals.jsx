@@ -1,16 +1,15 @@
 // src/components/OpenedChemicals.jsx
-import React, { useState, useContext, useEffect } from 'react';
+import React, { useState, useContext } from 'react';
 import { Search, Download, Upload, ArrowUp, ArrowDown, ChevronLeft, ChevronRight, FlaskConical } from 'lucide-react';
 import { DatabaseContext } from '../contexts/DatabaseContext';
 import { useAuth } from '../contexts/AuthContext';
-import { supabase } from '../lib/supabase/supabaseClient';
 import { safetyColors, ghsSymbols } from '../utils/data';
 import { normalizeGhsSymbols, sortItems, exportToCSV, getChemicalSortOptions } from '../utils/helpers';
 import AddLogEntry from './AddLogEntry';
 import Modal from './Modal';
 
 const OpenedChemicals = ({ setCurrentView, userRole, refreshData, addAuditLog, onViewLogDetail }) => {
-  const { chemicals, setChemicals, equipment, loading: contextLoading } = useContext(DatabaseContext);
+  const { chemicals, equipment, loading: contextLoading } = useContext(DatabaseContext);
   const { user: authUser } = useAuth();
   
   // State
@@ -22,50 +21,6 @@ const OpenedChemicals = ({ setCurrentView, userRole, refreshData, addAuditLog, o
   const [selectedChemical, setSelectedChemical] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
-
-  // Set up real-time subscription for chemicals
-  useEffect(() => {
-    console.log('Setting up real-time subscription for OpenedChemicals...');
-    
-    const subscription = supabase
-      .channel('opened-chemicals-realtime')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'chemicals'
-        },
-        (payload) => {
-          console.log('Chemicals change detected (OpenedChemicals):', payload.eventType);
-          
-          // Update the chemicals state from context
-          if (payload.eventType === 'INSERT') {
-            setChemicals(prev => [payload.new, ...prev]);
-          } else if (payload.eventType === 'UPDATE') {
-            setChemicals(prev =>
-              prev.map(chem => chem.id === payload.new.id ? payload.new : chem)
-            );
-          } else if (payload.eventType === 'DELETE') {
-            setChemicals(prev =>
-              prev.filter(chem => chem.id !== payload.old.id)
-            );
-          }
-        }
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          console.log('✅ Real-time active for OpenedChemicals');
-        } else if (status === 'CHANNEL_ERROR') {
-          console.error('❌ Real-time subscription error for OpenedChemicals');
-        }
-      });
-
-    return () => {
-      console.log('Cleaning up real-time subscription for OpenedChemicals');
-      subscription.unsubscribe();
-    };
-  }, [setChemicals]);
 
   // Get opened chemicals directly from chemicals table
   const getOpenedChemicals = () => {

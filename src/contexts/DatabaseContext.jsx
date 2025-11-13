@@ -1,5 +1,6 @@
-// DatabaseContext.jsx
-import { createContext, useState, useEffect, useContext } from 'react';
+// DatabaseContext.jsx - Event-Driven with Real-Time Updates
+import { createContext, useState, useEffect } from 'react';
+import { supabase } from '../lib/supabase/supabaseClient';
 import {
   getChemicals,
   addChemical,
@@ -19,117 +20,73 @@ export function DatabaseProvider({ children }) {
   const [auditLogs, setAuditLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [lastFetched, setLastFetched] = useState({});
 
-  // Cache timeout (5 minutes)
-  const CACHE_TIMEOUT = 1000 * 60 * 5;
-
-  // ✅ Cached Fetch Helper
-  const shouldRefetch = (key) => {
-    const now = Date.now();
-    const last = lastFetched[key];
-    return !last || now - last > CACHE_TIMEOUT;
-  };
-
-  // ✅ Fetch chemicals (with cache + pagination)
-  const fetchChemicals = async (force = false, page = 1, pageSize = 100) => {
-    if (!force && chemicals.length > 0 && !shouldRefetch('chemicals')) {
-      return chemicals;
-    }
-
+  // ✅ Fetch chemicals (one-time)
+  const fetchChemicals = async () => {
     try {
       setLoading(true);
       setError(null);
-      const from = (page - 1) * pageSize;
-      const to = from + pageSize - 1;
-
-      const result = await getChemicals(from, to); // should support .range(from,to)
+      const result = await getChemicals();
       const data = result.data || [];
-
       setChemicals(data);
-      setLastFetched(prev => ({ ...prev, chemicals: Date.now() }));
       return data;
     } catch (err) {
       console.error('Error fetching chemicals:', err);
       setError('Failed to fetch chemicals.');
-      return chemicals;
+      return [];
     } finally {
       setLoading(false);
     }
   };
 
-  const refreshChemicals = async () => {
-    return await fetchChemicals(true);
-  };
-
-  // ✅ Fetch equipment (with cache)
-  const fetchEquipment = async (force = false) => {
-    if (!force && equipment.length > 0 && !shouldRefetch('equipment')) {
-      return equipment;
-    }
-
+  // ✅ Fetch equipment (one-time)
+  const fetchEquipment = async () => {
     try {
       setLoading(true);
       const result = await getEquipment();
       const data = result.data || [];
-
       setEquipment(data);
-      setLastFetched(prev => ({ ...prev, equipment: Date.now() }));
       return data;
     } catch (err) {
       console.error('Error fetching equipment:', err);
       setError('Failed to fetch equipment.');
-      return equipment;
+      return [];
     } finally {
       setLoading(false);
     }
   };
 
-  // ✅ Fetch usage logs (with cache)
-  const fetchUsageLogs = async (force = false) => {
-    if (!force && usageLogs.length > 0 && !shouldRefetch('usageLogs')) {
-      return usageLogs;
-    }
-
+  // ✅ Fetch usage logs (one-time)
+  const fetchUsageLogs = async () => {
     try {
       const result = await getUsageLogs();
       const data = result.data || [];
       setUsageLogs(data);
-      setLastFetched(prev => ({ ...prev, usageLogs: Date.now() }));
       return data;
     } catch (err) {
       console.error('Error fetching usage logs:', err);
-      return usageLogs;
+      return [];
     }
   };
 
-  // ✅ Fetch audit logs (with cache)
-  const fetchAuditLogs = async (force = false, page = 1, pageSize = 100) => {
-    if (!force && auditLogs.length > 0 && !shouldRefetch('auditLogs')) {
-      return auditLogs;
-    }
-
+  // ✅ Fetch audit logs (one-time)
+  const fetchAuditLogs = async () => {
     try {
-      const from = (page - 1) * pageSize;
-      const to = from + pageSize - 1;
-
-      const result = await getAuditLogs(from, to);
+      const result = await getAuditLogs();
       const data = result.data || [];
-
       setAuditLogs(data);
-      setLastFetched(prev => ({ ...prev, auditLogs: Date.now() }));
       return data;
     } catch (err) {
       console.error('Error fetching audit logs:', err);
-      return auditLogs;
+      return [];
     }
   };
 
-  // ✅ Add new audit log and refresh cache
+  // ✅ Add new audit log
   const addAuditLogEntry = async (logData) => {
     try {
       const result = await addAuditLog(logData);
-      await fetchAuditLogs(true); // force refresh after new log
+      // Real-time will handle the update automatically
       return result;
     } catch (err) {
       console.error('Error adding audit log:', err);
@@ -137,34 +94,189 @@ export function DatabaseProvider({ children }) {
     }
   };
 
-  // ✅ Initial load (once)
+  // ✅ Initial load (once on mount)
   useEffect(() => {
     async function loadData() {
       try {
         setLoading(true);
         setError(null);
 
-        // Run in parallel (with caching)
-        const [chemRes, equipRes, usageRes, auditRes] = await Promise.allSettled([
-          fetchChemicals(true),
-          fetchEquipment(true),
-          fetchUsageLogs(true),
-          fetchAuditLogs(true)
+        // Fetch all data in parallel
+        await Promise.all([
+          fetchChemicals(),
+          fetchEquipment(),
+          fetchUsageLogs(),
+          fetchAuditLogs()
         ]);
-
-        if (chemRes.status === 'rejected') console.warn('Failed to fetch chemicals');
-        if (equipRes.status === 'rejected') console.warn('Failed to fetch equipment');
-        if (usageRes.status === 'rejected') console.warn('Failed to fetch usage logs');
-        if (auditRes.status === 'rejected') console.warn('Failed to fetch audit logs');
       } catch (err) {
         console.error('Error fetching data:', err);
-        setError('Failed to load some data.');
+        setError('Failed to load data.');
       } finally {
         setLoading(false);
       }
     }
 
     loadData();
+  }, []);
+
+  // ✅ Set up real-time subscription for chemicals
+  useEffect(() => {
+    console.log('Setting up real-time subscription for chemicals...');
+    
+    const chemicalsSubscription = supabase
+      .channel('chemicals-realtime-context')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'chemicals'
+        },
+        (payload) => {
+          console.log('Chemicals change (context):', payload.eventType);
+          
+          if (payload.eventType === 'INSERT') {
+            setChemicals(prev => [payload.new, ...prev]);
+          } else if (payload.eventType === 'UPDATE') {
+            setChemicals(prev =>
+              prev.map(chem => chem.id === payload.new.id ? payload.new : chem)
+            );
+          } else if (payload.eventType === 'DELETE') {
+            setChemicals(prev =>
+              prev.filter(chem => chem.id !== payload.old.id)
+            );
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log('✅ Real-time active for chemicals (context)');
+        }
+      });
+
+    return () => {
+      chemicalsSubscription.unsubscribe();
+    };
+  }, []);
+
+  // ✅ Set up real-time subscription for equipment
+  useEffect(() => {
+    console.log('Setting up real-time subscription for equipment...');
+    
+    const equipmentSubscription = supabase
+      .channel('equipment-realtime-context')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'equipment'
+        },
+        (payload) => {
+          console.log('Equipment change (context):', payload.eventType);
+          
+          if (payload.eventType === 'INSERT') {
+            setEquipment(prev => [payload.new, ...prev]);
+          } else if (payload.eventType === 'UPDATE') {
+            setEquipment(prev =>
+              prev.map(eq => eq.id === payload.new.id ? payload.new : eq)
+            );
+          } else if (payload.eventType === 'DELETE') {
+            setEquipment(prev =>
+              prev.filter(eq => eq.id !== payload.old.id)
+            );
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log('✅ Real-time active for equipment (context)');
+        }
+      });
+
+    return () => {
+      equipmentSubscription.unsubscribe();
+    };
+  }, []);
+
+  // ✅ Set up real-time subscription for usage logs
+  useEffect(() => {
+    console.log('Setting up real-time subscription for usage logs...');
+    
+    const usageLogsSubscription = supabase
+      .channel('usage-logs-realtime-context')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'usage_logs'
+        },
+        (payload) => {
+          console.log('Usage logs change (context):', payload.eventType);
+          
+          if (payload.eventType === 'INSERT') {
+            setUsageLogs(prev => [payload.new, ...prev]);
+          } else if (payload.eventType === 'UPDATE') {
+            setUsageLogs(prev =>
+              prev.map(log => log.id === payload.new.id ? payload.new : log)
+            );
+          } else if (payload.eventType === 'DELETE') {
+            setUsageLogs(prev =>
+              prev.filter(log => log.id !== payload.old.id)
+            );
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log('✅ Real-time active for usage logs (context)');
+        }
+      });
+
+    return () => {
+      usageLogsSubscription.unsubscribe();
+    };
+  }, []);
+
+  // ✅ Set up real-time subscription for audit logs
+  useEffect(() => {
+    console.log('Setting up real-time subscription for audit logs...');
+    
+    const auditLogsSubscription = supabase
+      .channel('audit-logs-realtime-context')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'audit_logs'
+        },
+        (payload) => {
+          console.log('Audit logs change (context):', payload.eventType);
+          
+          if (payload.eventType === 'INSERT') {
+            setAuditLogs(prev => [payload.new, ...prev]);
+          } else if (payload.eventType === 'UPDATE') {
+            setAuditLogs(prev =>
+              prev.map(log => log.id === payload.new.id ? payload.new : log)
+            );
+          } else if (payload.eventType === 'DELETE') {
+            setAuditLogs(prev =>
+              prev.filter(log => log.id !== payload.old.id)
+            );
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log('✅ Real-time active for audit logs (context)');
+        }
+      });
+
+    return () => {
+      auditLogsSubscription.unsubscribe();
+    };
   }, []);
 
   return (
@@ -174,7 +286,6 @@ export function DatabaseProvider({ children }) {
         setChemicals,
         fetchChemicals,
         addChemical,
-        refreshChemicals,
         equipment,
         setEquipment,
         fetchEquipment,

@@ -1,5 +1,5 @@
 // src/components/ChemicalsList.jsx
-import React, { useState, useContext } from 'react';
+import React, { useState, useContext, useEffect } from 'react';
 import { Search, Plus, Download, Upload, ArrowUp, ArrowDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { safetyColors, ghsSymbols } from '../utils/data';
 import { filterChemicals, sortItems, exportToCSV, normalizeGhsSymbols, getChemicalSortOptions } from '../utils/helpers';
@@ -7,9 +7,10 @@ import { importChemicals } from '../services/api';
 import AddChemical from './AddChemical';
 import Modal from './Modal';
 import { DatabaseContext } from '../contexts/DatabaseContext';
+import { supabase } from '../lib/supabase/supabaseClient';
 
 const ChemicalsList = ({ setSelectedItem, setCurrentView, userRole, refreshData }) => {
-  const { chemicals, setChemicals, addAuditLog } = useContext(DatabaseContext);
+  const { chemicals, setChemicals, addAuditLog, loading: contextLoading } = useContext(DatabaseContext);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterClass, setFilterClass] = useState('all');
   const [sortField, setSortField] = useState('name');
@@ -22,6 +23,51 @@ const ChemicalsList = ({ setSelectedItem, setCurrentView, userRole, refreshData 
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
   const isAdmin = userRole === 'admin';
+
+  // Set up real-time subscription for this component
+  // This provides real-time updates even if DatabaseContext doesn't have it
+  useEffect(() => {
+    console.log('Setting up real-time subscription for ChemicalsList...');
+    
+    const subscription = supabase
+      .channel('chemicals-list-realtime')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'chemicals'
+        },
+        (payload) => {
+          console.log('Chemicals change detected (ChemicalsList):', payload.eventType);
+          
+          // Update the chemicals state from context
+          if (payload.eventType === 'INSERT') {
+            setChemicals(prev => [payload.new, ...prev]);
+          } else if (payload.eventType === 'UPDATE') {
+            setChemicals(prev =>
+              prev.map(chem => chem.id === payload.new.id ? payload.new : chem)
+            );
+          } else if (payload.eventType === 'DELETE') {
+            setChemicals(prev =>
+              prev.filter(chem => chem.id !== payload.old.id)
+            );
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log('✅ Real-time active for ChemicalsList');
+        } else if (status === 'CHANNEL_ERROR') {
+          console.error('❌ Real-time subscription error for ChemicalsList');
+        }
+      });
+
+    return () => {
+      console.log('Cleaning up real-time subscription for ChemicalsList');
+      subscription.unsubscribe();
+    };
+  }, [setChemicals]);
 
   // Filter out expired chemicals from the main inventory
   const nonExpiredChemicals = chemicals.filter(chemical => {
@@ -109,7 +155,12 @@ const ChemicalsList = ({ setSelectedItem, setCurrentView, userRole, refreshData 
       try {
         setLoading(true);
         const result = await importChemicals(file);
-        await refreshData();
+        
+        // Real-time will handle the updates automatically, but we can force refresh if needed
+        if (refreshData) {
+          await refreshData();
+        }
+        
         addAuditLog({
           type: 'chemical',
           action: 'import',
@@ -130,7 +181,8 @@ const ChemicalsList = ({ setSelectedItem, setCurrentView, userRole, refreshData 
   // Handle adding a new chemical
   const handleAddChemical = async (createdChemical) => {
     try {
-      setChemicals([...chemicals, createdChemical]);
+      // Real-time subscription will automatically add it to the list
+      // But we can optimistically update the UI
       addAuditLog({
         type: 'chemical',
         action: 'add',
@@ -151,7 +203,7 @@ const ChemicalsList = ({ setSelectedItem, setCurrentView, userRole, refreshData 
 
   // Handle card click
   const handleCardClick = (chemical) => {
-    if (!loading) {
+    if (!loading && !contextLoading) {
       setSelectedItem({...chemical, type: 'chemical'});
       setCurrentView('detail');
     }
@@ -237,6 +289,10 @@ const ChemicalsList = ({ setSelectedItem, setCurrentView, userRole, refreshData 
       </div>
     );
   };
+
+  if (contextLoading && chemicals.length === 0) {
+    return <div className="flex justify-center items-center h-full">Loading chemicals...</div>;
+  }
 
   return (
     <>

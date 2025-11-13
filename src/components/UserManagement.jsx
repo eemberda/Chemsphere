@@ -182,37 +182,115 @@ const UserManagement = () => {
     }
   };
 
-  const handleDeleteClick = (user) => {
-    setUserToDelete(user);
-    setDeleteModalOpen(true);
-  };
-
-  const handleDeleteConfirm = async () => {
+  // Request user deletion (Admin: marks as pending, Super Admin: deletes immediately)
+  const handleRequestDeletion = async (userId) => {
     try {
-      setActionLoading(`delete-${userToDelete.id}`);
+      setActionLoading(`delete-${userId}`);
       setError('');
 
-      // Use complete deletion (both auth and database)
-      await userService.deleteUserCompletely(userToDelete.id);
+      const userToMark = users.find(u => u.id === userId);
 
-      // Update local state
-      setUsers(prev => prev.filter(user => user.id !== userToDelete.id));
+      if (isSuperAdmin) {
+        // Super Admin: Direct permanent deletion
+        await userService.deleteUserCompletely(userId);
+        
+        // Update local state
+        setUsers(prev => prev.filter(user => user.id !== userId));
 
-      await auditService.create({
-        action: 'DELETE_USER',
-        target: userToDelete.username,
-        metadata: { userId: userToDelete.id }
-      });
+        await auditService.create({
+          action: 'DELETE_USER_PERMANENT',
+          target: userToMark?.username,
+          metadata: { userId }
+        });
+
+        alert(`User ${userToMark?.username} has been permanently deleted from the system.`);
+      } else if (currentUser?.role === 'admin') {
+        // Admin: Mark for deletion (pending approval)
+        await userService.update(userId, { marked_for_deletion: true });
+        
+        // Update local state optimistically
+        setUsers(prev => prev.map(user =>
+          user.id === userId ? { ...user, marked_for_deletion: true } : user
+        ));
+
+        await auditService.create({
+          action: 'REQUEST_USER_DELETION',
+          target: userToMark?.username,
+          metadata: { userId, status: 'pending_approval' }
+        });
+
+        alert(`Deletion request for ${userToMark?.username} has been submitted for Super Admin approval.`);
+      }
 
       setDeleteModalOpen(false);
       setUserToDelete(null);
-      
-      alert(`User ${userToDelete.username} has been permanently deleted from the system.`);
     } catch (err) {
-      setError('Failed to delete user: ' + err.message);
-      console.error('Delete user error:', err);
+      setError('Failed to process deletion: ' + err.message);
+      console.error('Deletion error:', err);
       
-      // If deletion fails, reload users to ensure UI is in sync
+      // Reload users to ensure UI is in sync
+      await loadUsers();
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  // Super Admin: Approve deletion
+  const handleApproveDeletion = async (userId) => {
+    try {
+      setActionLoading(`approve-delete-${userId}`);
+      setError('');
+
+      const userToDelete = users.find(u => u.id === userId);
+      
+      // Actually delete the user
+      await userService.deleteUserCompletely(userId);
+      
+      // Update local state
+      setUsers(prev => prev.filter(user => user.id !== userId));
+
+      await auditService.create({
+        action: 'APPROVE_USER_DELETION',
+        target: userToDelete?.username,
+        metadata: { userId }
+      });
+
+      alert(`Deletion of ${userToDelete?.username} has been approved and completed.`);
+    } catch (err) {
+      setError('Failed to approve deletion: ' + err.message);
+      console.error('Approval error:', err);
+      await loadUsers();
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  // Super Admin: Decline deletion request
+  const handleDeclineDeletion = async (userId) => {
+    try {
+      setActionLoading(`decline-delete-${userId}`);
+      setError('');
+
+      const userToUnmark = users.find(u => u.id === userId);
+      
+      // Remove the deletion mark
+      await userService.update(userId, { marked_for_deletion: false });
+      
+      // Update local state optimistically
+      setUsers(prev => prev.map(user =>
+        user.id === userId ? { ...user, marked_for_deletion: false } : user
+      ));
+
+      await auditService.create({
+        action: 'DECLINE_USER_DELETION',
+        target: userToUnmark?.username,
+        metadata: { userId }
+      });
+
+      alert(`Deletion request for ${userToUnmark?.username} has been declined.`);
+    } catch (err) {
+      setError('Failed to decline deletion: ' + err.message);
+      console.error('Decline error:', err);
       await loadUsers();
     } finally {
       setActionLoading(null);
@@ -341,10 +419,28 @@ const UserManagement = () => {
                         )}
                         {isSuperAdmin && (
                           <button
-                            onClick={() => handleDeleteClick(user)}
+                            onClick={() => {
+                              setUserToDelete(user);
+                              setDeleteModalOpen(true);
+                            }}
                             disabled={actionLoading === `delete-${user.id}` || user.marked_for_deletion}
                             className="bg-red-500 text-white p-2 rounded text-sm font-medium hover:bg-red-600 disabled:opacity-50"
                             title="Delete User"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                          </button>
+                        )}
+                        {currentUser?.role === 'admin' && !isSuperAdmin && (
+                          <button
+                            onClick={() => {
+                              setUserToDelete(user);
+                              setDeleteModalOpen(true);
+                            }}
+                            disabled={actionLoading === `delete-${user.id}` || user.marked_for_deletion}
+                            className="bg-orange-500 text-white p-2 rounded text-sm font-medium hover:bg-orange-600 disabled:opacity-50"
+                            title="Request Deletion"
                           >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -400,7 +496,10 @@ const UserManagement = () => {
                       )}
                       {isSuperAdmin && (
                         <button
-                          onClick={() => handleDeleteClick(user)}
+                          onClick={() => {
+                            setUserToDelete(user);
+                            setDeleteModalOpen(true);
+                          }}
                           disabled={actionLoading === `delete-${user.id}`}
                           className="bg-red-500 text-white p-2 rounded text-sm font-medium hover:bg-red-600 disabled:opacity-50"
                           title="Delete User"
@@ -425,17 +524,69 @@ const UserManagement = () => {
         </div>
       )}
 
+      {/* Pending Deletion Requests Tab (Super Admin Only) */}
+      {isSuperAdmin && users.some(u => u.marked_for_deletion) && (
+        <div className="mt-6 bg-white rounded-lg shadow overflow-hidden">
+          <div className="bg-red-50 px-6 py-4 border-b border-red-200">
+            <h2 className="text-lg font-bold text-red-800">Pending Deletion Requests</h2>
+          </div>
+          <table className="min-w-full">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Username</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Role</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Requested By</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="bg-white divide-y divide-gray-200">
+              {users.filter(u => u.marked_for_deletion).map((user) => (
+                <tr key={user.id}>
+                  <td className="px-6 py-4 whitespace-nowrap">{user.username}</td>
+                  <td className="px-6 py-4 whitespace-nowrap">{user.email}</td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <span className="capitalize">{user.role.replace('_', ' ')}</span>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">Admin Request</td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <div className="flex space-x-2">
+                      <button
+                        onClick={() => handleApproveDeletion(user.id)}
+                        disabled={actionLoading === `approve-delete-${user.id}`}
+                        className="bg-red-600 text-white px-3 py-1 rounded text-sm font-medium hover:bg-red-700 disabled:opacity-50"
+                      >
+                        {actionLoading === `approve-delete-${user.id}` ? 'Approving...' : 'Approve'}
+                      </button>
+                      <button
+                        onClick={() => handleDeclineDeletion(user.id)}
+                        disabled={actionLoading === `decline-delete-${user.id}`}
+                        className="bg-gray-500 text-white px-3 py-1 rounded text-sm font-medium hover:bg-gray-600 disabled:opacity-50"
+                      >
+                        {actionLoading === `decline-delete-${user.id}` ? 'Declining...' : 'Decline'}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {/* Delete Confirmation Modal */}
-      {isSuperAdmin && (
+      {deleteModalOpen && userToDelete && (
         <DeleteConfirmationModal
           isOpen={deleteModalOpen}
           onClose={() => {
             setDeleteModalOpen(false);
             setUserToDelete(null);
           }}
-          onConfirm={handleDeleteConfirm}
+          onConfirm={() => handleRequestDeletion(userToDelete.id)}
           user={userToDelete}
           loading={actionLoading && actionLoading.startsWith('delete-')}
+          isSuperAdmin={isSuperAdmin}
+          isAdmin={currentUser?.role === 'admin'}
         />
       )}
     </div>

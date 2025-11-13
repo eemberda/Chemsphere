@@ -22,6 +22,7 @@ import Unauthorized from './pages/Unauthorized';
 import VerificationPending from './components/VerificationPending';
 import { supabase } from './lib/supabase/supabaseClient';
 import OpenedChemicals from './components/OpenedChemicals';
+import AdminDebug from './components/AdminDebug';
 
 // AuthCallback component for handling OAuth redirects
 function AuthCallback() {
@@ -405,6 +406,16 @@ function App() {
                     <DashboardContent />
                   </ProtectedRoute>
                 } 
+              />
+
+              {/* Debug route for signed-in users to inspect auth and DB rows */}
+              <Route
+                path="/debug"
+                element={
+                  <ProtectedRoute>
+                    <AdminDebug />
+                  </ProtectedRoute>
+                }
               />
               
               <Route 

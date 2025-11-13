@@ -1,5 +1,5 @@
 // src/components/EquipmentList.jsx
-import React, { useState, useContext } from 'react';
+import React, { useState, useContext, useEffect } from 'react';
 import { Search, Plus, Download, Upload, ArrowUp, ArrowDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { statusColors } from '../utils/data';
 import { filterEquipment, sortItems, exportToCSV, getEquipmentSortOptions } from '../utils/helpers';
@@ -7,9 +7,10 @@ import AddEquipment from './AddEquipment';
 import Modal from './Modal';
 import { importEquipment } from '../services/api';
 import { DatabaseContext } from '../contexts/DatabaseContext';
+import { supabase } from '../lib/supabase/supabaseClient';
 
 const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog }) => {
-  const { equipment, setEquipment } = useContext(DatabaseContext);
+  const { equipment, setEquipment, loading: contextLoading } = useContext(DatabaseContext);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortField, setSortField] = useState('name');
@@ -23,6 +24,50 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
   const isAdmin = userRole === 'admin';
+
+  // Set up real-time subscription for equipment
+  useEffect(() => {
+    console.log('Setting up real-time subscription for EquipmentList...');
+    
+    const subscription = supabase
+      .channel('equipment-list-realtime')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'equipment'
+        },
+        (payload) => {
+          console.log('Equipment change detected (EquipmentList):', payload.eventType);
+          
+          // Update the equipment state from context
+          if (payload.eventType === 'INSERT') {
+            setEquipment(prev => [payload.new, ...prev]);
+          } else if (payload.eventType === 'UPDATE') {
+            setEquipment(prev =>
+              prev.map(eq => eq.id === payload.new.id ? payload.new : eq)
+            );
+          } else if (payload.eventType === 'DELETE') {
+            setEquipment(prev =>
+              prev.filter(eq => eq.id !== payload.old.id)
+            );
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log('✅ Real-time active for EquipmentList');
+        } else if (status === 'CHANNEL_ERROR') {
+          console.error('❌ Real-time subscription error for EquipmentList');
+        }
+      });
+
+    return () => {
+      console.log('Cleaning up real-time subscription for EquipmentList');
+      subscription.unsubscribe();
+    };
+  }, [setEquipment]);
 
   // Filter and sort equipment
   const filteredEquipment = filterEquipment(equipment, searchTerm, statusFilter, sortField, sortDirection);
@@ -86,8 +131,8 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
       
       const importedData = await importEquipment(file);
       
-      // Update local state
-      setEquipment([...equipment, ...importedData]);
+      // Real-time subscription will automatically update the list
+      // No need to manually update state
       
       addAuditLog({
         type: 'equipment',
@@ -111,7 +156,8 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
 
   // Handle adding new equipment
   const handleAddEquipment = (newEquipment) => {
-    setEquipment([...equipment, newEquipment]);
+    // Real-time subscription will automatically add it to the list
+    // No need to manually update state
     addAuditLog({
       type: 'equipment',
       action: 'add',
@@ -125,7 +171,7 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
 
   // Handle card click
   const handleCardClick = (eq) => {
-    if (!loading) {
+    if (!loading && !contextLoading) {
       setSelectedItem({...eq, type: 'equipment'});
       setCurrentView('detail');
     }
@@ -211,6 +257,10 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
       </div>
     );
   };
+
+  if (contextLoading && equipment.length === 0) {
+    return <div className="flex justify-center items-center h-full">Loading equipment...</div>;
+  }
 
   return (
     <div>

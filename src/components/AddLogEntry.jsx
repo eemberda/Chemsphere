@@ -90,7 +90,6 @@ const AddLogEntry = ({
         break;
     }
 
-    // Sort chemicals alphabetically by name
     return filteredChemicals.sort((a, b) => a.name.localeCompare(b.name));
   }, [chemicals, selectedChemicalType]);
 
@@ -161,7 +160,6 @@ const AddLogEntry = ({
       return false;
     }
 
-    // Validate that if container is opened, remaining location is provided
     for (const chem of formData.chemicals) {
       if (chem.opened && (!chem.remaining_amount || chem.remaining_amount <= 0)) {
         setError('Please enter a valid remaining amount when container is opened');
@@ -176,7 +174,6 @@ const AddLogEntry = ({
     return true;
   };
 
-  // Function to create new chemical entry for opened containers
   const createOpenedChemicalEntry = async (originalChemical, chemUsage) => {
     try {
       const newChemicalData = {
@@ -197,9 +194,10 @@ const AddLogEntry = ({
         parent_chemical_id: originalChemical.id
       };
 
+      console.log('Creating opened chemical entry:', newChemicalData);
       const newChemical = await createChemical(newChemicalData);
+      console.log('✅ Opened chemical created:', newChemical);
       
-      // Add audit log for new chemical creation
       if (addAuditLog) {
         addAuditLog({
           type: 'chemical',
@@ -213,7 +211,7 @@ const AddLogEntry = ({
 
       return newChemical;
     } catch (error) {
-      console.error('Error creating opened chemical entry:', error);
+      console.error('❌ Error creating opened chemical entry:', error);
       throw new Error('Failed to create opened chemical entry');
     }
   };
@@ -222,89 +220,104 @@ const AddLogEntry = ({
     const dateTime = new Date(`${formData.date}T${formData.time}`);
     
     return {
-        user_id: authUser?.id || null,
-        user_name: formData.userName,
-        date: dateTime.toISOString(),
-        notes: formData.notes || null,
-        location: formData.location || null,
-        equipment_ids: formData.equipment_ids,
-        chemical_usages: formData.chemicals.map(chemUsage => ({
+      user_id: authUser?.id || null,
+      user_name: formData.userName,
+      date: dateTime.toISOString(),
+      notes: formData.notes || null,
+      location: formData.location || null,
+      equipment_ids: formData.equipment_ids,
+      chemical_usages: formData.chemicals.map(chemUsage => ({
         chemical_id: chemUsage.chemical_id,
         quantity: parseInt(chemUsage.quantity),
         unit: chemUsage.unit || '',
         opened: chemUsage.opened || false,
         remaining_amount: chemUsage.opened && chemUsage.remaining_amount ? 
-            parseFloat(chemUsage.remaining_amount) : null
-        }))
+          parseFloat(chemUsage.remaining_amount) : null
+      }))
     };
-    };
+  };
 
-    const handleSubmit = async (e) => {
-      e.preventDefault();
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    
+    if (!validateForm()) return;
+
+    try {
+      setLoading(true);
+      setError('');
+
+      const usageData = prepareUsageData();
+      console.log('📝 Creating usage log with data:', usageData);
       
-      if (!validateForm()) return;
-
-      try {
-        setLoading(true);
-        setError('');
-
-        const usageData = prepareUsageData();
-        console.log('Sending usage data:', usageData);
-        
-        // First, update quantities for used chemicals
-        const updatePromises = formData.chemicals.map(async (chemUsage) => {
-          await updateChemicalQuantity(chemUsage.chemical_id, chemUsage.quantity);
+      // Step 1: Update quantities for used chemicals
+      console.log('📦 Updating chemical quantities...');
+      const updatePromises = formData.chemicals.map(async (chemUsage) => {
+        return await updateChemicalQuantity(chemUsage.chemical_id, chemUsage.quantity);
+      });
+      
+      await Promise.all(updatePromises);
+      console.log('✅ Chemical quantities updated');
+      
+      // Step 2: Create new chemical entries for opened containers
+      console.log('🧪 Creating opened chemical entries...');
+      const openedChemicals = formData.chemicals.filter(
+        chem => chem.opened && chem.remaining_amount > 0
+      );
+      
+      if (openedChemicals.length > 0) {
+        const openedChemicalPromises = openedChemicals.map(async (chemUsage) => {
+          const originalChemical = chemicals.find(c => c.id === chemUsage.chemical_id);
+          if (originalChemical) {
+            return await createOpenedChemicalEntry(originalChemical, chemUsage);
+          }
+          return null;
         });
-        
-        await Promise.all(updatePromises);
-        
-        // Then, create new chemical entries for opened containers
-        const openedChemicalPromises = formData.chemicals
-          .filter(chem => chem.opened && chem.remaining_amount > 0)
-          .map(async (chemUsage) => {
-            const originalChemical = chemicals.find(c => c.id === chemUsage.chemical_id);
-            if (originalChemical) {
-              return await createOpenedChemicalEntry(originalChemical, chemUsage);
-            }
-            return null;
-          });
 
         await Promise.all(openedChemicalPromises);
-        
-        // Then log the usage
-        await logChemicalUsage(usageData);
-        await refreshData();
-
-        // Add audit log for log entry creation
-        if (addAuditLog) {
-          addAuditLog({
-            type: 'log',
-            action: 'add',
-            item_name: 'Usage Log Entry',
-            user_role: userRole,
-            user_name: formData.userName,
-            details: `Created log entry with ${formData.chemicals.length} chemicals and ${formData.equipment_ids.length} equipment`
-          });
-        }
-
-        const dateTime = new Date(`${formData.date}T${formData.time}`);
-        const newLog = {
-          user_name: formData.userName,
-          date: dateTime.toISOString(),
-          chemicals: formData.chemicals,
-          equipment: equipment.filter(eq => formData.equipment_ids.includes(eq.id)),
-          notes: formData.notes,
-          location: formData.location
-        };
-
-        onSave(newLog);
-      } catch (error) {
-        console.error('Error creating log entry:', error);
-        setError('Failed to create log entry. Please try again.');
-      } finally {
-        setLoading(false);
+        console.log('✅ Opened chemical entries created');
       }
-    };
+      
+      // Step 3: Log the usage
+      console.log('📋 Logging usage...');
+      await logChemicalUsage(usageData);
+      console.log('✅ Usage logged');
+
+      // Step 4: Add audit log
+      if (addAuditLog) {
+        addAuditLog({
+          type: 'log',
+          action: 'add',
+          item_name: 'Usage Log Entry',
+          user_role: userRole,
+          user_name: formData.userName,
+          details: `Created log entry with ${formData.chemicals.length} chemicals and ${formData.equipment_ids.length} equipment`
+        });
+      }
+
+      console.log('🎉 Log entry created successfully!');
+
+      // Step 5: Prepare response data
+      const dateTime = new Date(`${formData.date}T${formData.time}`);
+      const newLog = {
+        user_name: formData.userName,
+        date: dateTime.toISOString(),
+        chemicals: formData.chemicals,
+        equipment: equipment.filter(eq => formData.equipment_ids.includes(eq.id)),
+        notes: formData.notes,
+        location: formData.location
+      };
+
+      // Real-time subscriptions will handle the updates
+      // Call onSave to close the modal/form
+      onSave(newLog);
+
+    } catch (error) {
+      console.error('❌ Error creating log entry:', error);
+      setError(error.message || 'Failed to create log entry. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Render chemical form
   const renderChemicalForm = (chemUsage, index) => {
@@ -318,6 +331,7 @@ const AddLogEntry = ({
             type="button"
             onClick={() => handleChemicalRemove(index)}
             className="text-red-600 hover:text-red-800"
+            disabled={loading}
           >
             <X size={16} />
           </button>
@@ -333,6 +347,7 @@ const AddLogEntry = ({
               value={chemUsage.quantity}
               onChange={(e) => handleChemicalUpdate(index, 'quantity', e.target.value)}
               className="form-input"
+              disabled={loading}
               required
             />
           </div>
@@ -344,6 +359,7 @@ const AddLogEntry = ({
               onChange={(e) => handleChemicalUpdate(index, 'unit', e.target.value)}
               className="form-input"
               placeholder="mL, g, etc."
+              disabled={loading}
             />
           </div>
         </div>
@@ -355,6 +371,7 @@ const AddLogEntry = ({
               checked={chemUsage.opened || false}
               onChange={(e) => handleChemicalUpdate(index, 'opened', e.target.checked)}
               className="mr-2"
+              disabled={loading}
             />
             <span className="text-sm">Container opened</span>
           </label>
@@ -371,6 +388,7 @@ const AddLogEntry = ({
                   onChange={(e) => handleChemicalUpdate(index, 'remaining_amount', e.target.value)}
                   className="form-input"
                   placeholder="0.0"
+                  disabled={loading}
                 />
               </div>
               <div>
@@ -381,6 +399,7 @@ const AddLogEntry = ({
                   onChange={(e) => handleChemicalUpdate(index, 'remaining_location', e.target.value)}
                   className="form-input"
                   placeholder="Where is the remaining chemical stored?"
+                  disabled={loading}
                 />
               </div>
             </>
@@ -390,7 +409,6 @@ const AddLogEntry = ({
     );
   };
 
-  // Get selected equipment objects for display
   const getSelectedEquipment = () => {
     return equipment.filter(eq => formData.equipment_ids.includes(eq.id));
   };
@@ -408,7 +426,7 @@ const AddLogEntry = ({
         )}
 
         {/* Basic Information */}
-        <BasicInfoSection formData={formData} onInputChange={handleInputChange} />
+        <BasicInfoSection formData={formData} onInputChange={handleInputChange} loading={loading} />
 
         {/* Chemicals Section */}
         <ChemicalsSection
@@ -418,6 +436,7 @@ const AddLogEntry = ({
           onChemicalAdd={handleChemicalAdd}
           chemicals={formData.chemicals}
           renderChemicalForm={renderChemicalForm}
+          loading={loading}
         />
 
         {/* Equipment Section */}
@@ -426,10 +445,11 @@ const AddLogEntry = ({
           selectedEquipment={selectedEquipment}
           onEquipmentAdd={handleEquipmentAdd}
           onEquipmentRemove={handleEquipmentRemove}
+          loading={loading}
         />
 
         {/* Notes */}
-        <NotesSection formData={formData} onInputChange={handleInputChange} />
+        <NotesSection formData={formData} onInputChange={handleInputChange} loading={loading} />
 
         {/* Action Buttons */}
         <ActionButtons loading={loading} onCancel={onCancel} />
@@ -438,8 +458,8 @@ const AddLogEntry = ({
   );
 };
 
-// Sub-components for better organization
-const BasicInfoSection = ({ formData, onInputChange }) => (
+// Sub-components
+const BasicInfoSection = ({ formData, onInputChange, loading }) => (
   <div className="bg-gray-50 p-4 rounded-lg">
     <h3 className="font-semibold mb-4">Basic Information</h3>
     <div className="grid grid-cols-2 gap-4">
@@ -451,6 +471,7 @@ const BasicInfoSection = ({ formData, onInputChange }) => (
         onChange={onInputChange}
         type="text"
         required
+        disabled={loading}
       />
       <FormField
         label="Date"
@@ -460,6 +481,7 @@ const BasicInfoSection = ({ formData, onInputChange }) => (
         onChange={onInputChange}
         type="date"
         required
+        disabled={loading}
       />
       <FormField
         label="Time"
@@ -468,6 +490,7 @@ const BasicInfoSection = ({ formData, onInputChange }) => (
         onChange={onInputChange}
         type="time"
         required
+        disabled={loading}
       />
       <FormField
         label="Location"
@@ -477,6 +500,7 @@ const BasicInfoSection = ({ formData, onInputChange }) => (
         onChange={onInputChange}
         type="text"
         placeholder="Where was this work done?"
+        disabled={loading}
       />
     </div>
   </div>
@@ -488,7 +512,8 @@ const ChemicalsSection = ({
   filteredChemicals,
   onChemicalAdd,
   chemicals,
-  renderChemicalForm
+  renderChemicalForm,
+  loading
 }) => (
   <div className="bg-gray-50 p-4 rounded-lg">
     <div className="flex items-center justify-between mb-4">
@@ -500,19 +525,21 @@ const ChemicalsSection = ({
       <ChemicalTypeFilter
         selectedType={selectedChemicalType}
         onTypeChange={onChemicalTypeChange}
+        disabled={loading}
       />
     </div>
 
     <ChemicalSelector
       chemicals={filteredChemicals}
       onChemicalAdd={onChemicalAdd}
+      disabled={loading}
     />
 
     {chemicals.map((chemUsage, index) => renderChemicalForm(chemUsage, index))}
   </div>
 );
 
-const ChemicalTypeFilter = ({ selectedType, onTypeChange }) => (
+const ChemicalTypeFilter = ({ selectedType, onTypeChange, disabled }) => (
   <div className="flex space-x-2">
     {CHEMICAL_TYPES.map(type => (
       <label key={type.value} className="flex items-center">
@@ -522,6 +549,7 @@ const ChemicalTypeFilter = ({ selectedType, onTypeChange }) => (
           checked={selectedType === type.value}
           onChange={(e) => onTypeChange(e.target.value)}
           className="mr-1"
+          disabled={disabled}
         />
         <span className="text-sm">{type.label}</span>
       </label>
@@ -529,7 +557,7 @@ const ChemicalTypeFilter = ({ selectedType, onTypeChange }) => (
   </div>
 );
 
-const ChemicalSelector = ({ chemicals, onChemicalAdd }) => (
+const ChemicalSelector = ({ chemicals, onChemicalAdd, disabled }) => (
   <div className="mb-4">
     <select
       onChange={(e) => {
@@ -539,6 +567,7 @@ const ChemicalSelector = ({ chemicals, onChemicalAdd }) => (
         }
       }}
       className="form-select"
+      disabled={disabled}
     >
       <option value="">Select chemical to add...</option>
       {chemicals.map(chem => (
@@ -554,7 +583,8 @@ const EquipmentSection = ({
   equipment,
   selectedEquipment,
   onEquipmentAdd,
-  onEquipmentRemove
+  onEquipmentRemove,
+  loading
 }) => (
   <div className="bg-gray-50 p-4 rounded-lg">
     <h3 className="font-semibold mb-4 flex items-center">
@@ -565,6 +595,7 @@ const EquipmentSection = ({
     <EquipmentSelector
       equipment={equipment}
       onEquipmentAdd={onEquipmentAdd}
+      disabled={loading}
     />
 
     {selectedEquipment.map((eq, index) => (
@@ -572,12 +603,13 @@ const EquipmentSection = ({
         key={eq.id}
         equipment={eq}
         onRemove={() => onEquipmentRemove(index)}
+        disabled={loading}
       />
     ))}
   </div>
 );
 
-const EquipmentSelector = ({ equipment, onEquipmentAdd }) => (
+const EquipmentSelector = ({ equipment, onEquipmentAdd, disabled }) => (
   <div className="mb-4">
     <select
       onChange={(e) => {
@@ -587,6 +619,7 @@ const EquipmentSelector = ({ equipment, onEquipmentAdd }) => (
         }
       }}
       className="form-select"
+      disabled={disabled}
     >
       <option value="">Select equipment to add...</option>
       {equipment.filter(eq => eq.status === 'Available').map(eq => (
@@ -598,7 +631,7 @@ const EquipmentSelector = ({ equipment, onEquipmentAdd }) => (
   </div>
 );
 
-const EquipmentItem = ({ equipment, onRemove }) => (
+const EquipmentItem = ({ equipment, onRemove, disabled }) => (
   <div className="bg-white p-3 rounded border mb-2 flex justify-between items-center">
     <div>
       <p className="font-medium">{equipment.name}</p>
@@ -613,13 +646,14 @@ const EquipmentItem = ({ equipment, onRemove }) => (
       type="button"
       onClick={onRemove}
       className="text-red-600 hover:text-red-800"
+      disabled={disabled}
     >
       <X size={16} />
     </button>
   </div>
 );
 
-const NotesSection = ({ formData, onInputChange }) => (
+const NotesSection = ({ formData, onInputChange, loading }) => (
   <div className="form-group">
     <label className="form-label">Notes</label>
     <textarea
@@ -628,6 +662,7 @@ const NotesSection = ({ formData, onInputChange }) => (
       onChange={onInputChange}
       className="form-input h-24"
       placeholder="Additional notes about this usage..."
+      disabled={loading}
     />
   </div>
 );
@@ -657,7 +692,7 @@ const ActionButtons = ({ loading, onCancel }) => (
 const FormField = ({ label, icon: Icon, ...props }) => (
   <div className="form-group">
     <label className="form-label">
-      {Icon && <Icon size={16} className="mr-1" />}
+      {Icon && <Icon size={16} className="inline mr-1" />}
       {label}
     </label>
     <input

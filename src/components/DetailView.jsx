@@ -14,18 +14,16 @@ import { DatabaseContext } from '../contexts/DatabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase/supabaseClient';
 
-// Helper function to get user display name (same as in Sidebar and LogChemicalUsage)
+// Helper function to get user display name
 const getUserDisplayName = (user) => {
   if (!user) return 'System';
   
-  // Try to get name from user_metadata (Supabase Auth)
   const userName = user.user_metadata?.name || 
                   user.user_metadata?.full_name || 
                   user.user_metadata?.username;
   
   if (userName) return userName;
   
-  // Fallback: use email username with nice formatting
   if (user.email) {
     const emailUsername = user.email.split('@')[0];
     const formattedUsername = emailUsername
@@ -44,22 +42,13 @@ const safeNormalizeGhsSymbols = (symbols) => {
   if (!symbols) return [];
   
   try {
-    // If it's already an array, return it
-    if (Array.isArray(symbols)) {
-      return symbols;
-    }
+    if (Array.isArray(symbols)) return symbols;
     
-    // If it's a string, try to parse as JSON first, otherwise treat as single symbol
     if (typeof symbols === 'string') {
-      // Try to parse as JSON array
       try {
         const parsed = JSON.parse(symbols);
-        if (Array.isArray(parsed)) {
-          return parsed;
-        }
+        if (Array.isArray(parsed)) return parsed;
       } catch (e) {
-        // If JSON parsing fails, treat the string as a single symbol
-        console.log('GHS symbols is a string, not JSON. Using as single symbol:', symbols);
         return [symbols];
       }
     }
@@ -128,12 +117,11 @@ const DetailView = ({
     );
   };
 
-  // Fetch usage logs for chemical using the correct approach from usageLogService
+  // Fetch usage logs for chemical
   const fetchChemicalUsageLogs = async (chemicalId) => {
     try {
       console.log('🔍 Fetching usage logs for chemical:', chemicalId);
       
-      // Get chemical usage records from chemical_usage table
       const { data: chemicalUsages, error: usageError } = await supabase
         .from('chemical_usage')
         .select('*')
@@ -141,7 +129,6 @@ const DetailView = ({
 
       if (usageError) throw usageError;
 
-      // Get usage log details for each chemical usage
       const logsWithDetails = await Promise.all(
         (chemicalUsages || []).map(async (usage) => {
           const { data: usageLog } = await supabase
@@ -152,7 +139,7 @@ const DetailView = ({
 
           return {
             ...usage,
-            ...usageLog, // Merge usage log data
+            ...usageLog,
             quantity: usage.quantity,
             unit: usage.unit,
             opened: usage.opened,
@@ -169,12 +156,11 @@ const DetailView = ({
     }
   };
 
-  // Fetch equipment usage logs with proper data structure
+  // Fetch equipment usage logs
   const fetchEquipmentUsageLogs = async (equipmentId) => {
     try {
       console.log('🔍 Fetching usage logs for equipment:', equipmentId);
       
-      // Get equipment usage records from usage_log_equipment table
       const { data: equipmentLinks, error: linkError } = await supabase
         .from('usage_log_equipment')
         .select('*')
@@ -182,7 +168,6 @@ const DetailView = ({
 
       if (linkError) throw linkError;
 
-      // Get usage log details for each equipment usage
       const logsWithDetails = await Promise.all(
         (equipmentLinks || []).map(async (link) => {
           const { data: usageLog } = await supabase
@@ -193,13 +178,11 @@ const DetailView = ({
 
           if (!usageLog) return null;
 
-          // For equipment, we also want to get any chemical usage in the same log to show context
           const { data: chemicalUsages } = await supabase
             .from('chemical_usage')
             .select('chemical_id, quantity, unit')
             .eq('usage_log_id', link.usage_log_id);
 
-          // Get chemical names for the usage
           const chemicalsWithDetails = await Promise.all(
             (chemicalUsages || []).map(async (usage) => {
               const { data: chemical } = await supabase
@@ -223,7 +206,6 @@ const DetailView = ({
         })
       );
 
-      // Filter out null values and sort by date
       const validLogs = logsWithDetails.filter(log => log !== null)
         .sort((a, b) => new Date(b.date) - new Date(a.date));
 
@@ -235,12 +217,11 @@ const DetailView = ({
     }
   };
 
-  // Effects
+  // Effects - Initialize form and fetch usage logs
   useEffect(() => {
     if (selectedItem) {
       setEditForm(initializeEditForm(selectedItem));
       
-      // Fetch usage logs when item is selected
       const loadUsageLogs = async () => {
         let logs = [];
         if (isChemical) {
@@ -253,6 +234,115 @@ const DetailView = ({
       loadUsageLogs();
     }
   }, [selectedItem]);
+
+  // Set up real-time subscription for the specific item
+  useEffect(() => {
+    if (!selectedItem) return;
+
+    console.log(`Setting up real-time subscription for DetailView (${selectedItem.type})...`);
+    
+    const tableName = isChemical ? 'chemicals' : 'equipment';
+    
+    const subscription = supabase
+      .channel(`detail-view-${selectedItem.type}-${selectedItem.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: tableName,
+          filter: `id=eq.${selectedItem.id}`
+        },
+        (payload) => {
+          console.log(`${selectedItem.type} details updated:`, payload);
+          
+          // Update the edit form with new data
+          setEditForm(initializeEditForm(payload.new));
+          
+          // Update the parent component's list
+          if (isChemical) {
+            updateChemicals(chemicals.map(chem => 
+              chem.id === payload.new.id ? payload.new : chem
+            ));
+          } else {
+            updateEquipment(equipment.map(eq => 
+              eq.id === payload.new.id ? payload.new : eq
+            ));
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'DELETE',
+          schema: 'public',
+          table: tableName,
+          filter: `id=eq.${selectedItem.id}`
+        },
+        (payload) => {
+          console.log(`${selectedItem.type} deleted:`, payload);
+          // Navigate back to list when item is deleted
+          setCurrentView(isChemical ? 'chemicals' : 'equipment');
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log(`✅ Real-time active for DetailView (${selectedItem.type})`);
+        } else if (status === 'CHANNEL_ERROR') {
+          console.error(`❌ Real-time subscription error for DetailView`);
+        }
+      });
+
+    return () => {
+      console.log(`Cleaning up real-time subscription for DetailView`);
+      subscription.unsubscribe();
+    };
+  }, [selectedItem, isChemical]);
+
+  // Set up real-time subscription for usage logs
+  useEffect(() => {
+    if (!selectedItem) return;
+
+    console.log(`Setting up usage logs real-time subscription...`);
+    
+    // For chemicals, watch chemical_usage table
+    // For equipment, watch usage_log_equipment table
+    const logTable = isChemical ? 'chemical_usage' : 'usage_log_equipment';
+    const filterColumn = isChemical ? 'chemical_id' : 'equipment_id';
+    
+    const subscription = supabase
+      .channel(`usage-logs-${selectedItem.type}-${selectedItem.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: logTable,
+          filter: `${filterColumn}=eq.${selectedItem.id}`
+        },
+        async (payload) => {
+          console.log(`Usage log changed for ${selectedItem.type}:`, payload.eventType);
+          
+          // Refetch usage logs when they change
+          let logs = [];
+          if (isChemical) {
+            logs = await fetchChemicalUsageLogs(selectedItem.id);
+          } else {
+            logs = await fetchEquipmentUsageLogs(selectedItem.id);
+          }
+          setUsageLogs(logs);
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log(`✅ Real-time active for usage logs`);
+        }
+      });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [selectedItem, isChemical]);
 
   // Event handlers
   const handleInputChange = (e) => {
@@ -275,7 +365,7 @@ const DetailView = ({
     setEditForm(prev => ({ 
       ...prev, 
       physical_state: state,
-      unit: '' // Clear unit when state changes
+      unit: ''
     }));
   };
 
@@ -301,9 +391,7 @@ const DetailView = ({
           throw new Error('Failed to update chemical: Invalid response from server');
         }
         
-        updateChemicals(chemicals.map(chem => 
-          chem.id === selectedItem.id ? updatedItem : chem
-        ));
+        // Real-time subscription will handle the update
         
         auditData = {
           type: 'chemical',
@@ -322,9 +410,7 @@ const DetailView = ({
           throw new Error('Failed to update equipment: Empty response from server');
         }
         
-        updateEquipment(equipment.map(eq => 
-          eq.id === selectedItem.id ? { ...updatedItem, type: 'equipment' } : eq
-        ));
+        // Real-time subscription will handle the update
         
         auditData = {
           type: 'equipment',
@@ -365,7 +451,7 @@ const DetailView = ({
 
       if (isChemical) {
         await apiDeleteChemical(selectedItem.id);
-        updateChemicals(chemicals.filter(chem => chem.id !== selectedItem.id));
+        // Real-time subscription will handle navigation
         auditData = {
           type: 'chemical',
           action: 'delete',
@@ -376,7 +462,7 @@ const DetailView = ({
         };
       } else {
         await apiDeleteEquipment(selectedItem.id);
-        updateEquipment(equipment.filter(eq => eq.id !== selectedItem.id));
+        // Real-time subscription will handle navigation
         auditData = {
           type: 'equipment',
           action: 'delete',
@@ -388,11 +474,9 @@ const DetailView = ({
       }
 
       addAuditLog(auditData);
-      setCurrentView(isChemical ? 'chemicals' : 'equipment');
     } catch (error) {
       console.error('Failed to delete:', error);
       setError('Failed to delete item. Please try again.');
-    } finally {
       setLoading(false);
     }
   };
@@ -724,7 +808,7 @@ const DetailView = ({
                 </>
               )}
               
-              {/* Equipment-specific details - show chemicals used in the same session */}
+              {/* Equipment-specific details */}
               {!isChemical && log.chemicals_used && log.chemicals_used.length > 0 && (
                 <div className="log-details">
                   <p className="text-sm font-medium text-gray-700 mb-1">Chemicals used:</p>
@@ -738,7 +822,7 @@ const DetailView = ({
                 </div>
               )}
               
-              {/* Notes for both chemical and equipment */}
+              {/* Notes */}
               {log.notes && (
                 <p className="text-xs text-gray-500 mt-2">
                   <StickyNote size={15} className="inline mr-1" />

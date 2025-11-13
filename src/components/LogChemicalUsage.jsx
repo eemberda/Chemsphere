@@ -3,6 +3,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import { Search, Plus, Download, Upload, ArrowUp, ArrowDown, Calendar, User, FlaskConical, Microscope, MapPin } from 'lucide-react';
 import { DatabaseContext } from '../contexts/DatabaseContext';
 import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../lib/supabase/supabaseClient';
 import { getChemicalUsageLogs } from '../services/usageLogService';
 import AddLogEntry from './AddLogEntry';
 import Modal from './Modal';
@@ -52,8 +53,46 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
     }
   };
 
+  // Initial fetch
   useEffect(() => {
     fetchAllLogs();
+  }, []);
+
+  // Set up real-time subscription for usage_logs
+  useEffect(() => {
+    console.log('Setting up real-time subscription for LogChemicalUsage...');
+    
+    const subscription = supabase
+      .channel('usage-logs-realtime')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'usage_logs'
+        },
+        async (payload) => {
+          console.log('Usage logs change detected:', payload.eventType);
+          
+          // Refetch all logs to get complete data with relationships
+          // This ensures we have the full chemical and equipment data
+          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE' || payload.eventType === 'DELETE') {
+            await fetchAllLogs();
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log('✅ Real-time active for LogChemicalUsage');
+        } else if (status === 'CHANNEL_ERROR') {
+          console.error('❌ Real-time subscription error for LogChemicalUsage');
+        }
+      });
+
+    return () => {
+      console.log('Cleaning up real-time subscription for LogChemicalUsage');
+      subscription.unsubscribe();
+    };
   }, []);
 
   // Filter and sort logs
@@ -148,8 +187,10 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
   // Handle adding new log
   const handleAddLog = async (newLog) => {
     try {
-      await refreshData();
-      await fetchAllLogs();
+      // Real-time subscription will automatically update the list
+      if (refreshData) {
+        await refreshData();
+      }
       
       addAuditLog({
         type: 'usage_log',
@@ -387,9 +428,13 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
 
         {/* Logs List */}
         <div className="equipment-list">
-          {sortedLogs.map(renderLogCard)}
+          {loading && logs.length === 0 ? (
+            <p className="no-data">Loading usage logs...</p>
+          ) : (
+            sortedLogs.map(renderLogCard)
+          )}
           
-          {sortedLogs.length === 0 && (
+          {!loading && sortedLogs.length === 0 && (
             <p className="no-data">
               {logs.length === 0 ? 'No usage logs found' : 'No logs match your search'}
             </p>

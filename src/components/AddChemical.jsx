@@ -12,13 +12,13 @@ const AddChemical = ({
   onClose, 
   loading 
 }) => {
-  const { chemicals, setChemicals, fetchChemicals, addAuditLog } = useContext(DatabaseContext);
+  const { chemicals, setChemicals, addAuditLog } = useContext(DatabaseContext);
   const { user } = useAuth();
   const [formData, setFormData] = useState({
     name: '',
     batch_number: '',
     brand: '',
-    physical_state: 'liquid', // Default to liquid
+    physical_state: 'liquid',
     unit_value: '',
     unit_measure: 'mL',
     initial_quantity: '',
@@ -43,7 +43,6 @@ const AddChemical = ({
     { value: 'environmental-hazard', label: 'Environmental Hazard' }
   ];
 
-  // Unit options based on physical state
   const liquidUnits = [
     { value: 'mL', label: 'mL' },
     { value: 'L', label: 'L' },
@@ -73,6 +72,21 @@ const AddChemical = ({
       // Combine unit_value and unit_measure for the database
       const combinedUnit = formData.unit_value ? `${formData.unit_value}${formData.unit_measure}` : null;
 
+      console.log('Creating chemical with data:', {
+        name: formData.name,
+        batch_number: formData.batch_number,
+        brand: formData.brand || null,
+        physical_state: formData.physical_state,
+        unit: combinedUnit,
+        initial_quantity: parseInt(formData.initial_quantity) || 0,
+        current_quantity: parseInt(formData.current_quantity) || parseInt(formData.initial_quantity) || 0,
+        expiration_date: formData.expiration_date || null,
+        date_of_arrival: formData.date_of_arrival || null,
+        safety_class: formData.safety_class,
+        location: formData.location || null,
+        ghs_symbols: formData.ghs_symbols
+      });
+
       const newChemical = await createChemical({
         name: formData.name,
         batch_number: formData.batch_number,
@@ -88,11 +102,15 @@ const AddChemical = ({
         ghs_symbols: formData.ghs_symbols
       });
 
-      // Fixed: Use setChemicals instead of undefined updateChemicals
-      if (fetchChemicals) {
-        await fetchChemicals(true);
-      } 
+      console.log('✅ Chemical created successfully:', newChemical);
 
+      // Optimistically add to local state immediately
+      // Real-time subscription will sync it properly
+      if (newChemical && newChemical.id) {
+        setChemicals(prev => [newChemical, ...prev]);
+      }
+
+      // Add audit log
       if (addAuditLog) {
         addAuditLog({
           type: 'chemical',
@@ -107,6 +125,9 @@ const AddChemical = ({
           }
         });
       }
+
+      // Show success message
+      console.log('🎉 Chemical added successfully!');
 
       // Reset form
       setFormData({
@@ -125,13 +146,15 @@ const AddChemical = ({
         ghs_symbols: []
       });
 
+      // Close modal or navigate
       if (isModal && onClose) {
         onClose();
       } else if (!isModal) {
         setCurrentView('chemicals');
       }
+
     } catch (error) {
-      console.error('Failed to add chemical:', error);
+      console.error('❌ Failed to add chemical:', error);
       setError(error.message || 'Failed to add chemical. Please try again.');
     } finally {
       setApiLoading(false);
@@ -157,11 +180,10 @@ const AddChemical = ({
       ...prev, 
       physical_state: state,
       unit_measure: defaultUnit,
-      unit_value: '' // Clear unit value when state changes
+      unit_value: ''
     }));
   };
 
-  // Get current unit options based on physical state
   const currentUnitOptions = formData.physical_state === 'liquid' ? liquidUnits : solidUnits;
 
   return (
@@ -171,6 +193,7 @@ const AddChemical = ({
           <button 
             onClick={() => setCurrentView('chemicals')}
             className="back-button"
+            disabled={apiLoading}
           >
             <ChevronLeft className="back-icon" />
           </button>
@@ -198,6 +221,7 @@ const AddChemical = ({
               placeholder="Enter chemical name"
               onSelect={(item) => handleAutocompleteSelect('name', item.name)}
               field="name"
+              disabled={apiLoading}
             />
           </div>
 
@@ -209,6 +233,7 @@ const AddChemical = ({
               className="form-input"
               value={formData.batch_number}
               onChange={(e) => setFormData({...formData, batch_number: e.target.value})}
+              disabled={apiLoading}
             />
           </div>
 
@@ -221,6 +246,7 @@ const AddChemical = ({
               placeholder="Enter brand name"
               onSelect={(item) => handleAutocompleteSelect('brand', item.brand)}
               field="brand"
+              disabled={apiLoading}
             />
           </div>
 
@@ -236,6 +262,7 @@ const AddChemical = ({
                   checked={formData.physical_state === 'liquid'}
                   onChange={(e) => handlePhysicalStateChange(e.target.value)}
                   className="physical-state-radio"
+                  disabled={apiLoading}
                 />
                 <span className="physical-state-label">Liquid</span>
               </label>
@@ -247,6 +274,7 @@ const AddChemical = ({
                   checked={formData.physical_state === 'solid'}
                   onChange={(e) => handlePhysicalStateChange(e.target.value)}
                   className="physical-state-radio"
+                  disabled={apiLoading}
                 />
                 <span className="physical-state-label">Solid</span>
               </label>
@@ -265,11 +293,13 @@ const AddChemical = ({
                   value={formData.unit_value}
                   onChange={(e) => setFormData({...formData, unit_value: e.target.value})}
                   placeholder={formData.physical_state === 'liquid' ? 'e.g., 500' : 'e.g., 100'}
+                  disabled={apiLoading}
                 />
                 <select
                   className="form-select w-24"
                   value={formData.unit_measure}
                   onChange={(e) => setFormData({...formData, unit_measure: e.target.value})}
+                  disabled={apiLoading}
                 >
                   {currentUnitOptions.map(unit => (
                     <option key={unit.value} value={unit.value}>
@@ -289,6 +319,7 @@ const AddChemical = ({
                 className="form-input"
                 value={formData.initial_quantity}
                 onChange={(e) => setFormData({...formData, initial_quantity: e.target.value})}
+                disabled={apiLoading}
               />
             </div>
           </div>
@@ -302,6 +333,7 @@ const AddChemical = ({
                 className="form-input"
                 value={formData.date_of_arrival}
                 onChange={(e) => setFormData({...formData, date_of_arrival: e.target.value})}
+                disabled={apiLoading}
               />
             </div>
             <div className="form-group">
@@ -312,6 +344,7 @@ const AddChemical = ({
                 className="form-input"
                 value={formData.expiration_date}
                 onChange={(e) => setFormData({...formData, expiration_date: e.target.value})}
+                disabled={apiLoading}
               />
             </div>
           </div>
@@ -322,6 +355,7 @@ const AddChemical = ({
               className="form-select"
               value={formData.safety_class}
               onChange={(e) => setFormData({...formData, safety_class: e.target.value})}
+              disabled={apiLoading}
             >
               <option value="moderate-hazard">Moderate Hazard</option>
               <option value="toxic">Toxic</option>
@@ -341,6 +375,7 @@ const AddChemical = ({
                     checked={formData.ghs_symbols.includes(option.value)}
                     onChange={() => handleGhsChange(option.value)}
                     className="ghs-checkbox"
+                    disabled={apiLoading}
                   />
                   <span className="ghs-checkbox-text">{option.label}</span>
                 </label>
@@ -357,6 +392,7 @@ const AddChemical = ({
               placeholder="Enter location"
               onSelect={(item) => handleAutocompleteSelect('location', item.location)}
               field="location"
+              disabled={apiLoading}
             />
           </div>
 

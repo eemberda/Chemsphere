@@ -11,7 +11,7 @@ const AddEquipment = ({
   isModal, 
   onClose 
 }) => {
-  const { equipment, setEquipment, addAuditLog} = useContext(DatabaseContext);
+  const { equipment, setEquipment, addAuditLog } = useContext(DatabaseContext);
   const { user } = useAuth();
   const [formData, setFormData] = useState({
     name: '',
@@ -31,14 +31,13 @@ const AddEquipment = ({
   const equipmentModels = [...new Set(equipment.map(e => e.model))].map(model => ({ model }));
   const equipmentLocations = [...new Set(equipment.map(e => e.location))].map(location => ({ location }));
 
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
 
     try {
-        const newEquipment = await createEquipment({
+      console.log('Creating equipment with data:', {
         name: formData.name,
         model: formData.model || null,
         serial_id: formData.serial_id,
@@ -47,31 +46,49 @@ const AddEquipment = ({
         purchase_date: formData.purchase_date || null,
         warranty_expiration: formData.warranty_expiration || null,
         equipment_condition: formData.equipment_condition
+      });
+
+      const newEquipment = await createEquipment({
+        name: formData.name,
+        model: formData.model || null,
+        serial_id: formData.serial_id,
+        status: formData.status,
+        location: formData.location || null,
+        purchase_date: formData.purchase_date || null,
+        warranty_expiration: formData.warranty_expiration || null,
+        equipment_condition: formData.equipment_condition
+      });
+
+      console.log('✅ Equipment created successfully:', newEquipment);
+
+      // Optimistically add to local state immediately
+      // Real-time subscription will sync it properly
+      if (newEquipment && newEquipment.id) {
+        setEquipment(prev => [newEquipment, ...prev]);
+      }
+
+      // Add audit log
+      if (addAuditLog) {
+        addAuditLog({
+          type: 'equipment',
+          action: 'add',
+          item_name: newEquipment.name,
+          user_role: userRole,
+          user_name: user?.user_metadata?.name || 'System',
+          details: { 
+            model: newEquipment.model,
+            serial_id: newEquipment.serial_id,
+            status: newEquipment.status,
+            condition: newEquipment.equipment_condition
+          }
         });
-        
-        // Replace updateEquipment with setEquipment
-        if (setEquipment) {
-        setEquipment(prevEquipment => [...prevEquipment, newEquipment]);
-        }
-        
-        if (addAuditLog) {
-            addAuditLog({
-                type: 'equipment',
-                action: 'add',
-                item_name: newEquipment.name,
-                user_role: userRole,
-                user_name: user?.user_metadata?.name || 'System',
-                details: { 
-                  model: newEquipment.model,
-                  serial_id: newEquipment.serial_id,
-                  status: newEquipment.status,
-                  condition: newEquipment.equipment_condition
-                 }
-            });
-            }
-        
-        // Reset form
-        setFormData({
+      }
+
+      // Show success message
+      console.log('🎉 Equipment added successfully!');
+
+      // Reset form
+      setFormData({
         name: '',
         model: '',
         serial_id: '',
@@ -80,20 +97,22 @@ const AddEquipment = ({
         purchase_date: '',
         warranty_expiration: '',
         equipment_condition: 'Good'
-        });
-        
-        if (isModal && onClose) {
+      });
+
+      // Close modal or navigate
+      if (isModal && onClose) {
         onClose();
-        } else if (!isModal) {
+      } else if (!isModal) {
         setCurrentView('equipment');
-        }
+      }
+
     } catch (error) {
-        console.error('Failed to add equipment:', error);
-        setError(error.message || 'Failed to add equipment. Please try again.');
+      console.error('❌ Failed to add equipment:', error);
+      setError(error.message || 'Failed to add equipment. Please try again.');
     } finally {
-        setLoading(false);
+      setLoading(false);
     }
-    };
+  };
 
   const handleAutocompleteSelect = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -106,6 +125,7 @@ const AddEquipment = ({
           <button 
             onClick={() => setCurrentView('equipment')}
             className="back-button"
+            disabled={loading}
           >
             <ChevronLeft className="back-icon" />
           </button>
@@ -133,6 +153,7 @@ const AddEquipment = ({
               placeholder="Enter equipment name"
               onSelect={(item) => handleAutocompleteSelect('name', item.name)}
               field="name"
+              disabled={loading}
             />
           </div>
 
@@ -145,6 +166,7 @@ const AddEquipment = ({
               placeholder="Enter model number"
               onSelect={(item) => handleAutocompleteSelect('model', item.model)}
               field="model"
+              disabled={loading}
             />
           </div>
 
@@ -156,6 +178,7 @@ const AddEquipment = ({
               className="form-input"
               value={formData.serial_id}
               onChange={(e) => setFormData({...formData, serial_id: e.target.value})}
+              disabled={loading}
             />
           </div>
 
@@ -166,6 +189,7 @@ const AddEquipment = ({
                 className="form-select"
                 value={formData.status}
                 onChange={(e) => setFormData({...formData, status: e.target.value})}
+                disabled={loading}
               >
                 <option value="Available">Available</option>
                 <option value="Broken">Broken</option>
@@ -178,6 +202,7 @@ const AddEquipment = ({
                 className="form-select"
                 value={formData.equipment_condition}
                 onChange={(e) => setFormData({...formData, equipment_condition: e.target.value})}
+                disabled={loading}
               >
                 <option value="Good">Good</option>
                 <option value="Needs Repair">Needs Repair</option>
@@ -195,6 +220,7 @@ const AddEquipment = ({
               placeholder="Enter location"
               onSelect={(item) => handleAutocompleteSelect('location', item.location)}
               field="location"
+              disabled={loading}
             />
           </div>
 
@@ -206,6 +232,7 @@ const AddEquipment = ({
                 className="form-input"
                 value={formData.purchase_date}
                 onChange={(e) => setFormData({...formData, purchase_date: e.target.value})}
+                disabled={loading}
               />
             </div>
             <div className="form-group">
@@ -215,6 +242,7 @@ const AddEquipment = ({
                 className="form-input"
                 value={formData.warranty_expiration}
                 onChange={(e) => setFormData({...formData, warranty_expiration: e.target.value})}
+                disabled={loading}
               />
             </div>
           </div>

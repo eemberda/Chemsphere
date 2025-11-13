@@ -20,7 +20,6 @@ import RouteGuard from './components/RouteGuard';
 import Unauthorized from './pages/Unauthorized';
 import VerificationPending from './components/VerificationPending';
 import OpenedChemicals from './components/OpenedChemicals';
-import AdminDebug from './components/AdminDebug';
 
 
 // ✅ AuthCallback: handles Supabase OAuth redirect

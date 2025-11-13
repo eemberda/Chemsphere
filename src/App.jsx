@@ -144,82 +144,17 @@ function App() {
   const { user, loading } = useAuth();
 
   return (
-    <DatabaseProvider>
-      <Router>
-        <div className="app">
-          <ErrorBoundary>
-            <Routes>
-              {/* Public route */}
-              <Route 
-                path="/login" 
-                element={
-                  !loading && user ? (
-                    <Navigate to="/dashboard" replace />
-                  ) : (
-                    <Login />
-                  )
-                } 
-              />
-              
-              {/* Auth callback route */}
-              <Route 
-                path="/auth/callback" 
-                element={<AuthCallback />}
-              />
-              
-              {/* Protected routes */}
-              <Route 
-                path="/dashboard/*" 
-                element={
-                  <ProtectedRoute>
-                    <DashboardContent />
-                  </ProtectedRoute>
-                } 
-              />
-              
-              <Route 
-                path="/admin" 
-                element={
-                  <RouteGuard requireAdmin={true}>
-                    <UserManagement />
-                  </RouteGuard>
-                } 
-              />
-
-              <Route path="/unauthorized" element={<Unauthorized />} />
-              
-              {/* Default route - use ProtectedRoute logic */}
-              <Route 
-                path="/" 
-                element={
-                  loading ? (
-                    <LoadingScreen />
-                  ) : user ? (
-                    <Navigate to="/dashboard" replace />
-                  ) : (
-                    <Navigate to="/login" replace />
-                  )
-                } 
-              />
-              
-              {/* Catch all */}
-              <Route 
-                path="*" 
-                element={
-                  loading ? (
-                    <LoadingScreen />
-                  ) : user ? (
-                    <Navigate to="/dashboard" replace />
-                  ) : (
-                    <Navigate to="/login" replace />
-                  )
-                } 
-              />
-            </Routes>
-          </ErrorBoundary>
-        </div>
-      </Router>
-    </DatabaseProvider>
+    <ErrorBoundary>
+      <Routes>
+        <Route path="/login" element={!loading && user ? <Navigate to="/dashboard" replace /> : <Login />} />
+        <Route path="/auth/callback" element={<AuthCallback />} />
+        <Route path="/dashboard/*" element={<ProtectedRoute><DashboardContent /></ProtectedRoute>} />
+        <Route path="/admin" element={<RouteGuard requireAdmin={true}><UserManagement /></RouteGuard>} />
+        <Route path="/unauthorized" element={<Unauthorized />} />
+        <Route path="/" element={loading ? <LoadingScreen /> : user ? <Navigate to="/dashboard" replace /> : <Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </ErrorBoundary>
   );
 }
 

@@ -15,6 +15,18 @@ const UserManagement = () => {
   const [currentUser, setCurrentUser] = useState(null); // Add current user state
 
   useEffect(() => {
+    // Restore cached users to avoid loader flicker on tab changes
+    try {
+      const cached = sessionStorage.getItem('cachedUsers');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) setUsers(parsed);
+      }
+    } catch (e) {
+      // ignore parse errors
+      console.error('Failed to parse cached users:', e);
+    }
+
     loadUsers();
     loadCurrentUser(); // Load current user info
   }, []);
@@ -25,6 +37,11 @@ const UserManagement = () => {
       setError('');
       const data = await userService.getAll();
       setUsers(data);
+      try {
+        sessionStorage.setItem('cachedUsers', JSON.stringify(data));
+      } catch (e) {
+        console.warn('Failed to write cached users:', e);
+      }
     } catch (err) {
       setError('Failed to load users: ' + err.message);
       console.error('Load users error:', err);
@@ -61,13 +78,23 @@ const UserManagement = () => {
 
           // Update users list based on event type
           if (payload.eventType === 'INSERT') {
-            setUsers((prev) => [payload.new, ...prev]);
+            setUsers((prev) => {
+              const next = [payload.new, ...prev];
+              try { sessionStorage.setItem('cachedUsers', JSON.stringify(next)); } catch (e) { console.warn('Failed to update cached users:', e); }
+              return next;
+            });
           } else if (payload.eventType === 'UPDATE') {
-            setUsers((prev) =>
-              prev.map((user) => (user.id === payload.new.id ? payload.new : user))
-            );
+            setUsers((prev) => {
+              const next = prev.map((user) => (user.id === payload.new.id ? payload.new : user));
+              try { sessionStorage.setItem('cachedUsers', JSON.stringify(next)); } catch (e) { console.warn('Failed to update cached users:', e); }
+              return next;
+            });
           } else if (payload.eventType === 'DELETE') {
-            setUsers((prev) => prev.filter((user) => user.id !== payload.old.id));
+            setUsers((prev) => {
+              const next = prev.filter((user) => user.id !== payload.old.id);
+              try { sessionStorage.setItem('cachedUsers', JSON.stringify(next)); } catch (e) { console.warn('Failed to update cached users:', e); }
+              return next;
+            });
           }
         }
       )

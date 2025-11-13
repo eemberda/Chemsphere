@@ -9,7 +9,7 @@ import Modal from './Modal';
 import { exportToCSV } from '../utils/helpers';
 
 const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, onViewLogDetail }) => {
-  const { chemicals, equipment } = useContext(DatabaseContext);
+  const { chemicals, equipment, setUsageLogs } = useContext(DatabaseContext);
   const { user: authUser } = useAuth();
   
   // State
@@ -52,10 +52,31 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
     }
   };
 
-  // Initial fetch
+  // Initial fetch only if we don't already have logs locally
   useEffect(() => {
-    fetchAllLogs();
-  }, []);
+    // Try to restore cached logs from sessionStorage to avoid loader flicker
+    try {
+      const cached = sessionStorage.getItem('cachedUsageLogs');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setLogs(parsed);
+        }
+      }
+    } catch {
+      // ignore parse errors
+    }
+
+    if (!logs || logs.length === 0) {
+      fetchAllLogs().then((fetched) => {
+        try {
+          if (fetched && Array.isArray(fetched)) sessionStorage.setItem('cachedUsageLogs', JSON.stringify(fetched));
+        } catch {
+          // ignore storage errors
+        }
+      });
+    }
+  }, [logs]);
 
   // Filter and sort logs
   const filteredLogs = logs.filter(log => {
@@ -149,11 +170,19 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
   // Handle adding new log
   const handleAddLog = async (newLog) => {
     try {
-      // Real-time subscription will automatically update the list
+      // Insert optimistic log into local state so UI updates immediately
+      setLogs(prev => [newLog, ...prev]);
+
+      // Also add to context usageLogs if available so other views see it
+      if (setUsageLogs) {
+        setUsageLogs(prev => [newLog, ...prev]);
+      }
+
+      // Real-time subscription or background refresh will correct/replace it
       if (refreshData) {
         await refreshData();
       }
-      
+
       addAuditLog({
         type: 'usage_log',
         action: 'add',
@@ -166,7 +195,7 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
           equipment: newLog.equipment?.length || 0
         }
       });
-      
+
       setShowAddModal(false);
     } catch (error) {
       console.error('Failed to process new log:', error);

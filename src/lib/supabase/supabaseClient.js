@@ -12,7 +12,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     flowType: 'pkce',
     storage: window.localStorage, // Explicitly set storage
     storageKey: 'supabase.auth.token', // Custom storage key
-    debug: true // Enable debug mode to see auth logs
+    debug: false // Disable verbose debug logs in production/dev to reduce console noise
   }
 })
 

@@ -13,6 +13,29 @@ import {
 
 export const DatabaseContext = createContext();
 
+// Small utility: deep-equal via JSON stringify for plain objects/arrays
+const deepEqual = (a, b) => {
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+};
+
+// Normalize keys from snake_case to camelCase recursively for realtime payloads
+const normalizeRecord = (input) => {
+  if (input === null || input === undefined) return input;
+  if (Array.isArray(input)) return input.map(item => normalizeRecord(item));
+  if (typeof input !== 'object') return input;
+
+  const result = {};
+  for (const [key, value] of Object.entries(input)) {
+    const camelKey = key.replace(/_([a-z])/g, (g) => g[1].toUpperCase());
+    result[camelKey] = normalizeRecord(value);
+  }
+  return result;
+};
+
 export function DatabaseProvider({ children }) {
   const [chemicals, setChemicals] = useState([]);
   const [equipment, setEquipment] = useState([]);
@@ -21,12 +44,14 @@ export function DatabaseProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  
+
   // ✅ Fetch chemicals (one-time)
   const fetchChemicals = async () => {
     try {
       setError(null);
       const result = await getChemicals();
-      const data = result.data || [];
+      const data = Array.isArray(result) ? result : (result?.data || []);
       setChemicals(data);
       return data;
     } catch (err) {
@@ -40,7 +65,7 @@ export function DatabaseProvider({ children }) {
   const fetchEquipment = async () => {
     try {
       const result = await getEquipment();
-      const data = result.data || [];
+      const data = Array.isArray(result) ? result : (result?.data || []);
       setEquipment(data);
       return data;
     } catch (err) {
@@ -54,7 +79,7 @@ export function DatabaseProvider({ children }) {
   const fetchUsageLogs = async () => {
     try {
       const result = await getUsageLogs();
-      const data = result.data || [];
+      const data = Array.isArray(result) ? result : (result?.data || []);
       setUsageLogs(data);
       return data;
     } catch (err) {
@@ -67,7 +92,7 @@ export function DatabaseProvider({ children }) {
   const fetchAuditLogs = async () => {
     try {
       const result = await getAuditLogs();
-      const data = result.data || [];
+      const data = Array.isArray(result) ? result : (result?.data || []);
       setAuditLogs(data);
       return data;
     } catch (err) {
@@ -128,17 +153,32 @@ export function DatabaseProvider({ children }) {
       
       setChemicals(prev => {
         let result = [...prev];
-        
+
         for (const { type, payload } of updates) {
+          const newRec = payload.new ? normalizeRecord(payload.new) : null;
+          const oldRec = payload.old ? normalizeRecord(payload.old) : null;
+
           if (type === 'INSERT') {
-            result = [payload.new, ...result];
+            if (!result.some(r => r.id === newRec.id)) {
+              result = [newRec, ...result];
+            }
           } else if (type === 'UPDATE') {
-            result = result.map(chem => chem.id === payload.new.id ? payload.new : chem);
+            const idx = result.findIndex(r => r.id === newRec.id);
+            if (idx !== -1) {
+              if (!deepEqual(result[idx], newRec)) {
+                result[idx] = newRec;
+              }
+            } else {
+              result = [newRec, ...result];
+            }
           } else if (type === 'DELETE') {
-            result = result.filter(chem => chem.id !== payload.old.id);
+            if (oldRec && result.some(r => r.id === oldRec.id)) {
+              result = result.filter(chem => chem.id !== oldRec.id);
+            }
           }
         }
-        
+
+        if (deepEqual(result, prev)) return prev;
         return result;
       });
     };
@@ -193,17 +233,32 @@ export function DatabaseProvider({ children }) {
       
       setEquipment(prev => {
         let result = [...prev];
-        
+
         for (const { type, payload } of updates) {
+          const newRec = payload.new ? normalizeRecord(payload.new) : null;
+          const oldRec = payload.old ? normalizeRecord(payload.old) : null;
+
           if (type === 'INSERT') {
-            result = [payload.new, ...result];
+            if (!result.some(r => r.id === newRec.id)) {
+              result = [newRec, ...result];
+            }
           } else if (type === 'UPDATE') {
-            result = result.map(eq => eq.id === payload.new.id ? payload.new : eq);
+            const idx = result.findIndex(r => r.id === newRec.id);
+            if (idx !== -1) {
+              if (!deepEqual(result[idx], newRec)) {
+                result[idx] = newRec;
+              }
+            } else {
+              result = [newRec, ...result];
+            }
           } else if (type === 'DELETE') {
-            result = result.filter(eq => eq.id !== payload.old.id);
+            if (oldRec && result.some(r => r.id === oldRec.id)) {
+              result = result.filter(eq => eq.id !== oldRec.id);
+            }
           }
         }
-        
+
+        if (deepEqual(result, prev)) return prev;
         return result;
       });
     };
@@ -258,17 +313,32 @@ export function DatabaseProvider({ children }) {
       
       setUsageLogs(prev => {
         let result = [...prev];
-        
+
         for (const { type, payload } of updates) {
+          const newRec = payload.new ? normalizeRecord(payload.new) : null;
+          const oldRec = payload.old ? normalizeRecord(payload.old) : null;
+
           if (type === 'INSERT') {
-            result = [payload.new, ...result];
+            if (!result.some(r => r.id === newRec.id)) {
+              result = [newRec, ...result];
+            }
           } else if (type === 'UPDATE') {
-            result = result.map(log => log.id === payload.new.id ? payload.new : log);
+            const idx = result.findIndex(r => r.id === newRec.id);
+            if (idx !== -1) {
+              if (!deepEqual(result[idx], newRec)) {
+                result[idx] = newRec;
+              }
+            } else {
+              result = [newRec, ...result];
+            }
           } else if (type === 'DELETE') {
-            result = result.filter(log => log.id !== payload.old.id);
+            if (oldRec && result.some(r => r.id === oldRec.id)) {
+              result = result.filter(log => log.id !== oldRec.id);
+            }
           }
         }
-        
+
+        if (deepEqual(result, prev)) return prev;
         return result;
       });
     };
@@ -323,17 +393,32 @@ export function DatabaseProvider({ children }) {
       
       setAuditLogs(prev => {
         let result = [...prev];
-        
+
         for (const { type, payload } of updates) {
+          const newRec = payload.new ? normalizeRecord(payload.new) : null;
+          const oldRec = payload.old ? normalizeRecord(payload.old) : null;
+
           if (type === 'INSERT') {
-            result = [payload.new, ...result];
+            if (!result.some(r => r.id === newRec.id)) {
+              result = [newRec, ...result];
+            }
           } else if (type === 'UPDATE') {
-            result = result.map(log => log.id === payload.new.id ? payload.new : log);
+            const idx = result.findIndex(r => r.id === newRec.id);
+            if (idx !== -1) {
+              if (!deepEqual(result[idx], newRec)) {
+                result[idx] = newRec;
+              }
+            } else {
+              result = [newRec, ...result];
+            }
           } else if (type === 'DELETE') {
-            result = result.filter(log => log.id !== payload.old.id);
+            if (oldRec && result.some(r => r.id === oldRec.id)) {
+              result = result.filter(log => log.id !== oldRec.id);
+            }
           }
         }
-        
+
+        if (deepEqual(result, prev)) return prev;
         return result;
       });
     };

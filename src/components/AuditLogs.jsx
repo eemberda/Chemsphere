@@ -21,12 +21,12 @@ const AuditLogs = ({ setCurrentView, userRole }) => {
 
   // Keep a small local loading state for manual refreshes
   useEffect(() => {
-    // If we need to trigger an initial load from context, call fetchAuditLogs
-    if (fetchAuditLogs) {
+    // Only fetch if context has no audit logs yet to avoid redundant reloads/flicker
+    if (fetchAuditLogs && (!auditLogs || auditLogs.length === 0)) {
       setLoadingLocal(true);
       fetchAuditLogs().finally(() => setLoadingLocal(false));
     }
-  }, [fetchAuditLogs]);
+  }, [fetchAuditLogs, auditLogs]);
 
   // Get unique actions and users for filters
   const uniqueActions = [...new Set(auditLogs?.map(log => log.action).filter(Boolean))];
@@ -209,7 +209,8 @@ const AuditLogs = ({ setCurrentView, userRole }) => {
     }
   };
 
-  if (loading || loadingLocal) {
+  // Show loading indicator only when there are no logs yet.
+  if ((loading || loadingLocal) && (!auditLogs || auditLogs.length === 0)) {
     return (
       <div>
         <div className="detail-header">

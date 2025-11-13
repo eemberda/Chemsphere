@@ -52,8 +52,7 @@ const AddLogEntry = ({
   equipment, 
   userRole, 
   currentUser, 
-  addAuditLog, 
-  refreshData 
+  addAuditLog
 }) => {
   const [formData, setFormData] = useState(getInitialFormData);
   const [selectedChemicalType, setSelectedChemicalType] = useState('inventory');
@@ -247,74 +246,80 @@ const AddLogEntry = ({
       setError('');
 
       const usageData = prepareUsageData();
-      console.log('📝 Creating usage log with data:', usageData);
       
-      // Step 1: Update quantities for used chemicals
-      console.log('📦 Updating chemical quantities...');
-      const updatePromises = formData.chemicals.map(async (chemUsage) => {
-        return await updateChemicalQuantity(chemUsage.chemical_id, chemUsage.quantity);
-      });
-      
-      await Promise.all(updatePromises);
-      console.log('✅ Chemical quantities updated');
-      
-      // Step 2: Create new chemical entries for opened containers
-      console.log('🧪 Creating opened chemical entries...');
-      const openedChemicals = formData.chemicals.filter(
-        chem => chem.opened && chem.remaining_amount > 0
-      );
-      
-      if (openedChemicals.length > 0) {
-        const openedChemicalPromises = openedChemicals.map(async (chemUsage) => {
-          const originalChemical = chemicals.find(c => c.id === chemUsage.chemical_id);
-          if (originalChemical) {
-            return await createOpenedChemicalEntry(originalChemical, chemUsage);
-          }
-          return null;
-        });
-
-        await Promise.all(openedChemicalPromises);
-        console.log('✅ Opened chemical entries created');
-      }
-      
-      // Step 3: Log the usage
-      console.log('📋 Logging usage...');
-      await logChemicalUsage(usageData);
-      console.log('✅ Usage logged');
-
-      // Step 4: Add audit log
-      if (addAuditLog) {
-        addAuditLog({
-          type: 'log',
-          action: 'add',
-          item_name: 'Usage Log Entry',
-          user_role: userRole,
-          user_name: formData.userName,
-          details: `Created log entry with ${formData.chemicals.length} chemicals and ${formData.equipment_ids.length} equipment`
-        });
-      }
-
-      console.log('🎉 Log entry created successfully!');
-
-      // Step 5: Prepare response data
+      // Prepare response data immediately
       const dateTime = new Date(`${formData.date}T${formData.time}`);
-      const newLog = {
+      const optimisticLog = {
+        id: `temp-${Date.now()}`,
         user_name: formData.userName,
         date: dateTime.toISOString(),
         chemicals: formData.chemicals,
         equipment: equipment.filter(eq => formData.equipment_ids.includes(eq.id)),
         notes: formData.notes,
-        location: formData.location
+        location: formData.location,
+        created_at: new Date().toISOString()
       };
 
-      // Real-time subscriptions will handle the updates
-      // Call onSave to close the modal/form
-      onSave(newLog);
+      // Close modal/form immediately (don't wait for all API calls)
+      onSave(optimisticLog);
+
+      // Execute all operations in background (don't await)
+      (async () => {
+        try {
+          // Step 1: Update quantities for used chemicals
+          console.log('📦 Updating chemical quantities...');
+          const updatePromises = formData.chemicals.map(async (chemUsage) => {
+            return await updateChemicalQuantity(chemUsage.chemical_id, chemUsage.quantity);
+          });
+
+          await Promise.all(updatePromises);
+          console.log('✅ Chemical quantities updated');
+
+          // Step 2: Create new chemical entries for opened containers
+          console.log('🧪 Creating opened chemical entries...');
+          const openedChemicals = formData.chemicals.filter(
+            chem => chem.opened && chem.remaining_amount > 0
+          );
+
+          if (openedChemicals.length > 0) {
+            const openedChemicalPromises = openedChemicals.map(async (chemUsage) => {
+              const originalChemical = chemicals.find(c => c.id === chemUsage.chemical_id);
+              if (originalChemical) {
+                return await createOpenedChemicalEntry(originalChemical, chemUsage);
+              }
+              return null;
+            });
+
+            await Promise.all(openedChemicalPromises);
+            console.log('✅ Opened chemical entries created');
+          }
+
+          // Step 3: Log the usage
+          console.log('📋 Logging usage...');
+          await logChemicalUsage(usageData);
+          console.log('✅ Usage logged');
+
+          // Step 4: Add audit log
+          if (addAuditLog) {
+            addAuditLog({
+              type: 'log',
+              action: 'add',
+              item_name: 'Usage Log Entry',
+              user_role: userRole,
+              user_name: formData.userName,
+              details: `Created log entry with ${formData.chemicals.length} chemicals and ${formData.equipment_ids.length} equipment`
+            });
+          }
+
+          console.log('🎉 Log entry created successfully!');
+        } catch (backgroundError) {
+          console.error('❌ Error in background operations:', backgroundError);
+        }
+      })();
 
     } catch (error) {
       console.error('❌ Error creating log entry:', error);
       setError(error.message || 'Failed to create log entry. Please try again.');
-    } finally {
       setLoading(false);
     }
   };

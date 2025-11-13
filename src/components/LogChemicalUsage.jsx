@@ -58,10 +58,10 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
     fetchAllLogs();
   }, []);
 
-  // Set up real-time subscription for usage_logs
+  // Set up real-time subscription for usage_logs with smart updates
   useEffect(() => {
     console.log('Setting up real-time subscription for LogChemicalUsage...');
-    
+
     const subscription = supabase
       .channel('usage-logs-realtime')
       .on(
@@ -73,11 +73,70 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
         },
         async (payload) => {
           console.log('Usage logs change detected:', payload.eventType);
-          
-          // Refetch all logs to get complete data with relationships
-          // This ensures we have the full chemical and equipment data
-          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE' || payload.eventType === 'DELETE') {
-            await fetchAllLogs();
+
+          // Smart event-driven updates instead of refetching all logs
+          if (payload.eventType === 'INSERT') {
+            // For INSERT, fetch the full log with relationships
+            try {
+              const fullLog = await getChemicalUsageLogs();
+              const newLog = fullLog.find((log) => log.id === payload.new.id);
+              if (newLog) {
+                const formattedLog = {
+                  id: newLog.id,
+                  type: 'usage_log',
+                  user_id: newLog.user_id,
+                  user_name: newLog.user_name,
+                  userName: newLog.user_name || 'Unknown User',
+                  date: newLog.date,
+                  notes: newLog.notes,
+                  location: newLog.location,
+                  created_at: newLog.created_at,
+                  updated_at: newLog.updated_at,
+                  equipment: newLog.equipment || [],
+                  chemicals: newLog.chemicals || []
+                };
+                setLogs((prev) => [formattedLog, ...prev]);
+                console.log('✅ New log added to list');
+              }
+            } catch (error) {
+              console.error('Failed to fetch new log:', error);
+              // Fallback: refetch all
+              await fetchAllLogs();
+            }
+          } else if (payload.eventType === 'UPDATE') {
+            // For UPDATE, fetch only the updated log
+            try {
+              const fullLogs = await getChemicalUsageLogs();
+              const updatedLog = fullLogs.find((log) => log.id === payload.new.id);
+              if (updatedLog) {
+                const formattedLog = {
+                  id: updatedLog.id,
+                  type: 'usage_log',
+                  user_id: updatedLog.user_id,
+                  user_name: updatedLog.user_name,
+                  userName: updatedLog.user_name || 'Unknown User',
+                  date: updatedLog.date,
+                  notes: updatedLog.notes,
+                  location: updatedLog.location,
+                  created_at: updatedLog.created_at,
+                  updated_at: updatedLog.updated_at,
+                  equipment: updatedLog.equipment || [],
+                  chemicals: updatedLog.chemicals || []
+                };
+                setLogs((prev) =>
+                  prev.map((log) => (log.id === payload.new.id ? formattedLog : log))
+                );
+                console.log('✅ Log updated in list');
+              }
+            } catch (error) {
+              console.error('Failed to fetch updated log:', error);
+              // Fallback: refetch all
+              await fetchAllLogs();
+            }
+          } else if (payload.eventType === 'DELETE') {
+            // For DELETE, just remove from state
+            setLogs((prev) => prev.filter((log) => log.id !== payload.old.id));
+            console.log('✅ Log removed from list');
           }
         }
       )

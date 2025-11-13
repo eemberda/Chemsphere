@@ -1,21 +1,55 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useCallback } from 'react';
 import DashboardCard from './DashboardCard';
-import ActionButtons from './ActionButtons';
 import { DatabaseContext } from '../contexts/DatabaseContext';
 import { supabase } from '../lib/supabase/supabaseClient';
 
-const Dashboard = ({ userRole, refreshData }) => {
-  const { chemicals, equipment, setChemicals, setEquipment, addAuditLog, loading: contextLoading } = useContext(DatabaseContext);
+const Dashboard = () => {
+  const { chemicals, setChemicals, loading: contextLoading } = useContext(DatabaseContext);
   const [dashboardData, setDashboardData] = useState({
     nearExpiration: [],
     lowStock: [],
     expired: [],
     outOfStock: []
   });
+  
 
-  // Set up real-time subscription for chemicals (for dashboard updates)
+  
+  // Helper function to categorize a chemical
+  const getCategoriesForChemical = useCallback((chem) => {
+    const categories = new Set();
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+    const ninetyDaysFromNow = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
+
+    // Check if near expiration
+    if (chem.expiration_date) {
+      const expDate = new Date(chem.expiration_date);
+      expDate.setHours(0, 0, 0, 0);
+      if (expDate > now && expDate <= ninetyDaysFromNow) {
+        categories.add('nearExpiration');
+      }
+      // Check if expired
+      if (expDate < now) {
+        categories.add('expired');
+      }
+    }
+
+    // Check if low stock
+    if (chem.current_quantity > 0 && chem.current_quantity <= 5) {
+      categories.add('lowStock');
+    }
+
+    // Check if out of stock
+    if (chem.current_quantity === 0) {
+      categories.add('outOfStock');
+    }
+
+    return categories;
+  }, []);
+
+  // Event-driven subscription - only update dashboard when relevant changes occur
   useEffect(() => {
-    console.log('Setting up real-time subscription for Dashboard...');
+    console.log('Setting up event-driven subscription for Dashboard...');
     
     const subscription = supabase
       .channel('dashboard-chemicals-realtime')
@@ -29,47 +63,58 @@ const Dashboard = ({ userRole, refreshData }) => {
         (payload) => {
           console.log('Chemicals change detected (Dashboard):', payload.eventType);
           
-          // Update the chemicals state from context
+          // Only process updates that affect dashboard categories
           if (payload.eventType === 'INSERT') {
-            setChemicals(prev => [payload.new, ...prev]);
+            const categories = getCategoriesForChemical(payload.new);
+            if (categories.size > 0) {
+              console.log('📊 Dashboard-relevant INSERT detected');
+              setChemicals(prev => [payload.new, ...prev]);
+            }
           } else if (payload.eventType === 'UPDATE') {
-            setChemicals(prev =>
-              prev.map(chem => chem.id === payload.new.id ? payload.new : chem)
-            );
+            const oldCategories = getCategoriesForChemical(payload.old);
+            const newCategories = getCategoriesForChemical(payload.new);
+            
+            // Only update if categories changed (quantity, expiration, etc.)
+            if (JSON.stringify(oldCategories) !== JSON.stringify(newCategories)) {
+              console.log('📊 Dashboard-relevant UPDATE detected');
+              setChemicals(prev =>
+                prev.map(chem => chem.id === payload.new.id ? payload.new : chem)
+              );
+            }
           } else if (payload.eventType === 'DELETE') {
-            setChemicals(prev =>
-              prev.filter(chem => chem.id !== payload.old.id)
-            );
+            const categories = getCategoriesForChemical(payload.old);
+            if (categories.size > 0) {
+              console.log('📊 Dashboard-relevant DELETE detected');
+              setChemicals(prev =>
+                prev.filter(chem => chem.id !== payload.old.id)
+              );
+            }
           }
         }
       )
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
-          console.log('✅ Real-time active for Dashboard');
+          console.log('✅ Event-driven real-time active for Dashboard');
         } else if (status === 'CHANNEL_ERROR') {
           console.error('❌ Real-time subscription error for Dashboard');
         }
       });
 
     return () => {
-      console.log('Cleaning up real-time subscription for Dashboard');
+      console.log('Cleaning up event-driven subscription for Dashboard');
       subscription.unsubscribe();
     };
-  }, [setChemicals]);
+  }, [setChemicals, getCategoriesForChemical]);
 
-  // Recalculate dashboard data whenever chemicals change
-  useEffect(() => {
-    calculateDashboardData();
-  }, [chemicals]);
-
-  const calculateDashboardData = () => {
+  // Recalculate dashboard data only when needed
+  const calculateDashboardData = useCallback(() => {
     const now = new Date();
     now.setHours(0, 0, 0, 0); // Start of today
     const ninetyDaysFromNow = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
 
     // 🔹 Near Expiration: within 90 days, soonest first
     const nearExpiration = chemicals
-      .filter(chem => {
+      .filter((chem) => {
         if (!chem.expiration_date) return false;
         const expDate = new Date(chem.expiration_date);
         expDate.setHours(0, 0, 0, 0);
@@ -79,12 +124,12 @@ const Dashboard = ({ userRole, refreshData }) => {
 
     // 🔹 Low Stock: ascending by quantity (least stock first)
     const lowStock = chemicals
-      .filter(chem => chem.current_quantity > 0 && chem.current_quantity <= 5)
+      .filter((chem) => chem.current_quantity > 0 && chem.current_quantity <= 5)
       .sort((a, b) => a.current_quantity - b.current_quantity);
 
     // 🔹 Expired: earliest expired first
     const expired = chemicals
-      .filter(chem => {
+      .filter((chem) => {
         if (!chem.expiration_date) return false;
         const expirationDate = new Date(chem.expiration_date);
         expirationDate.setHours(0, 0, 0, 0);
@@ -94,7 +139,7 @@ const Dashboard = ({ userRole, refreshData }) => {
 
     // 🔹 Out of Stock: alphabetical by chemical name
     const outOfStock = chemicals
-      .filter(chem => chem.current_quantity === 0)
+      .filter((chem) => chem.current_quantity === 0)
       .sort((a, b) => a.name.localeCompare(b.name));
 
     setDashboardData({
@@ -103,23 +148,12 @@ const Dashboard = ({ userRole, refreshData }) => {
       expired,
       outOfStock
     });
-  };
+  }, [chemicals]);
 
-  const handleAddChemical = (newChemical) => {
-    // Real-time subscription will automatically update the list
-    // No need to manually update state
-    if (refreshData) {
-      refreshData();
-    }
-  };
-
-  const handleAddEquipment = (newEquipment) => {
-    // Real-time subscription will automatically update the list
-    // No need to manually update state
-    if (refreshData) {
-      refreshData();
-    }
-  };
+  // Update dashboard data only when chemicals list changes
+  useEffect(() => {
+    calculateDashboardData();
+  }, [calculateDashboardData]);
 
   if (contextLoading && chemicals.length === 0) {
     return (

@@ -28,7 +28,7 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
   // Set up real-time subscription for equipment
   useEffect(() => {
     console.log('Setting up real-time subscription for EquipmentList...');
-    
+
     const subscription = supabase
       .channel('equipment-list-realtime')
       .on(
@@ -40,18 +40,16 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
         },
         (payload) => {
           console.log('Equipment change detected (EquipmentList):', payload.eventType);
-          
+
           // Update the equipment state from context
           if (payload.eventType === 'INSERT') {
-            setEquipment(prev => [payload.new, ...prev]);
+            setEquipment((prev) => [payload.new, ...prev]);
           } else if (payload.eventType === 'UPDATE') {
-            setEquipment(prev =>
-              prev.map(eq => eq.id === payload.new.id ? payload.new : eq)
+            setEquipment((prev) =>
+              prev.map((eq) => (eq.id === payload.new.id ? payload.new : eq))
             );
           } else if (payload.eventType === 'DELETE') {
-            setEquipment(prev =>
-              prev.filter(eq => eq.id !== payload.old.id)
-            );
+            setEquipment((prev) => prev.filter((eq) => eq.id !== payload.old.id));
           }
         }
       )
@@ -124,16 +122,13 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
   const handleImport = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    
+
     try {
       setLoading(true);
       setError('');
-      
+
       const importedData = await importEquipment(file);
-      
-      // Real-time subscription will automatically update the list
-      // No need to manually update state
-      
+
       addAuditLog({
         type: 'equipment',
         action: 'import',
@@ -142,10 +137,9 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
         timestamp: new Date().toISOString(),
         details: { count: importedData.length }
       });
-      
+
       // Clear file input
       e.target.value = '';
-      
     } catch (error) {
       console.error('Failed to import equipment:', error);
       setError('Failed to import equipment. Please check the file format.');
@@ -156,8 +150,6 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
 
   // Handle adding new equipment
   const handleAddEquipment = (newEquipment) => {
-    // Real-time subscription will automatically add it to the list
-    // No need to manually update state
     addAuditLog({
       type: 'equipment',
       action: 'add',

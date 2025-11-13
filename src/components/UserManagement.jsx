@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { userService } from '../services/userService';
 import { auditService } from '../services/auditService';
+import { supabase } from '../lib/supabase/supabaseClient';
 import DeleteConfirmationModal from './DeleteConfirmationModal';
 
 const UserManagement = () => {
@@ -41,6 +42,48 @@ const UserManagement = () => {
       console.error('Failed to load current user:', err);
     }
   };
+
+  // Set up real-time subscription for user profile changes
+  useEffect(() => {
+    console.log('Setting up real-time subscription for UserManagement...');
+
+    const subscription = supabase
+      .channel('user-profiles-realtime')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'user_profiles'
+        },
+        (payload) => {
+          console.log('User profile change detected:', payload.eventType);
+
+          // Update users list based on event type
+          if (payload.eventType === 'INSERT') {
+            setUsers((prev) => [payload.new, ...prev]);
+          } else if (payload.eventType === 'UPDATE') {
+            setUsers((prev) =>
+              prev.map((user) => (user.id === payload.new.id ? payload.new : user))
+            );
+          } else if (payload.eventType === 'DELETE') {
+            setUsers((prev) => prev.filter((user) => user.id !== payload.old.id));
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log('✅ Real-time subscription active for UserManagement');
+        } else if (status === 'CHANNEL_ERROR') {
+          console.error('❌ Real-time subscription error for UserManagement');
+        }
+      });
+
+    return () => {
+      console.log('Cleaning up real-time subscription for UserManagement');
+      subscription.unsubscribe();
+    };
+  }, []);
 
   // Check if current user is super admin
   const isSuperAdmin = currentUser?.role === 'super_admin';

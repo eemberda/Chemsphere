@@ -37,7 +37,9 @@ const AddEquipment = ({
     setLoading(true);
 
     try {
-      console.log('Creating equipment with data:', {
+      // Create optimistic item with temporary ID
+      const optimisticEquipment = {
+        id: `temp-${Date.now()}`,
         name: formData.name,
         model: formData.model || null,
         serial_id: formData.serial_id,
@@ -45,9 +47,33 @@ const AddEquipment = ({
         location: formData.location || null,
         purchase_date: formData.purchase_date || null,
         warranty_expiration: formData.warranty_expiration || null,
-        equipment_condition: formData.equipment_condition
+        equipment_condition: formData.equipment_condition,
+        created_at: new Date().toISOString()
+      };
+
+      // Immediately add to local state (optimistic update)
+      setEquipment(prev => [optimisticEquipment, ...prev]);
+
+      // Reset form immediately
+      setFormData({
+        name: '',
+        model: '',
+        serial_id: '',
+        status: 'Available',
+        location: '',
+        purchase_date: '',
+        warranty_expiration: '',
+        equipment_condition: 'Good'
       });
 
+      // Close modal or navigate immediately (don't wait for API)
+      if (isModal && onClose) {
+        onClose();
+      } else if (!isModal) {
+        setCurrentView('equipment');
+      }
+
+      // Make API call in background
       const newEquipment = await createEquipment({
         name: formData.name,
         model: formData.model || null,
@@ -61,10 +87,11 @@ const AddEquipment = ({
 
       console.log('✅ Equipment created successfully:', newEquipment);
 
-      // Optimistically add to local state immediately
-      // Real-time subscription will sync it properly
+      // Replace optimistic item with real item from API
       if (newEquipment && newEquipment.id) {
-        setEquipment(prev => [newEquipment, ...prev]);
+        setEquipment(prev =>
+          prev.map(eq => eq.id === optimisticEquipment.id ? newEquipment : eq)
+        );
       }
 
       // Add audit log
@@ -75,7 +102,7 @@ const AddEquipment = ({
           item_name: newEquipment.name,
           user_role: userRole,
           user_name: user?.user_metadata?.name || 'System',
-          details: { 
+          details: {
             model: newEquipment.model,
             serial_id: newEquipment.serial_id,
             status: newEquipment.status,
@@ -84,31 +111,14 @@ const AddEquipment = ({
         });
       }
 
-      // Show success message
       console.log('🎉 Equipment added successfully!');
-
-      // Reset form
-      setFormData({
-        name: '',
-        model: '',
-        serial_id: '',
-        status: 'Available',
-        location: '',
-        purchase_date: '',
-        warranty_expiration: '',
-        equipment_condition: 'Good'
-      });
-
-      // Close modal or navigate
-      if (isModal && onClose) {
-        onClose();
-      } else if (!isModal) {
-        setCurrentView('equipment');
-      }
 
     } catch (error) {
       console.error('❌ Failed to add equipment:', error);
       setError(error.message || 'Failed to add equipment. Please try again.');
+      
+      // Remove optimistic item on error
+      setEquipment(prev => prev.filter(eq => !eq.id.startsWith('temp-')));
     } finally {
       setLoading(false);
     }

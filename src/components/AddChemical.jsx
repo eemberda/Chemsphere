@@ -72,7 +72,9 @@ const AddChemical = ({
       // Combine unit_value and unit_measure for the database
       const combinedUnit = formData.unit_value ? `${formData.unit_value}${formData.unit_measure}` : null;
 
-      console.log('Creating chemical with data:', {
+      // Create optimistic item with temporary ID
+      const optimisticChemical = {
+        id: `temp-${Date.now()}`,
         name: formData.name,
         batch_number: formData.batch_number,
         brand: formData.brand || null,
@@ -84,9 +86,38 @@ const AddChemical = ({
         date_of_arrival: formData.date_of_arrival || null,
         safety_class: formData.safety_class,
         location: formData.location || null,
-        ghs_symbols: formData.ghs_symbols
+        ghs_symbols: formData.ghs_symbols,
+        created_at: new Date().toISOString()
+      };
+
+      // Immediately add to local state (optimistic update)
+      setChemicals(prev => [optimisticChemical, ...prev]);
+
+      // Reset form immediately
+      setFormData({
+        name: '',
+        batch_number: '',
+        brand: '',
+        physical_state: 'liquid',
+        unit_value: '',
+        unit_measure: 'mL',
+        initial_quantity: '',
+        current_quantity: '',
+        expiration_date: '',
+        date_of_arrival: '',
+        safety_class: 'moderate-hazard',
+        location: '',
+        ghs_symbols: []
       });
 
+      // Close modal or navigate immediately (don't wait for API)
+      if (isModal && onClose) {
+        onClose();
+      } else if (!isModal) {
+        setCurrentView('chemicals');
+      }
+
+      // Make API call in background
       const newChemical = await createChemical({
         name: formData.name,
         batch_number: formData.batch_number,
@@ -104,10 +135,11 @@ const AddChemical = ({
 
       console.log('✅ Chemical created successfully:', newChemical);
 
-      // Optimistically add to local state immediately
-      // Real-time subscription will sync it properly
+      // Replace optimistic item with real item from API
       if (newChemical && newChemical.id) {
-        setChemicals(prev => [newChemical, ...prev]);
+        setChemicals(prev => 
+          prev.map(chem => chem.id === optimisticChemical.id ? newChemical : chem)
+        );
       }
 
       // Add audit log
@@ -115,8 +147,8 @@ const AddChemical = ({
         addAuditLog({
           type: 'chemical',
           action: 'add',
-          item_name: newChemical.name, 
-          user_role: userRole,         
+          item_name: newChemical.name,
+          user_role: userRole,
           user_name: user?.user_metadata?.name || 'System',
           details: {
             batchNumber: newChemical.batch_number,
@@ -126,36 +158,14 @@ const AddChemical = ({
         });
       }
 
-      // Show success message
       console.log('🎉 Chemical added successfully!');
-
-      // Reset form
-      setFormData({
-        name: '',
-        batch_number: '',
-        brand: '',
-        physical_state: 'liquid',
-        unit_value: '',
-        unit_measure: 'mL',
-        initial_quantity: '',
-        current_quantity: '',
-        expiration_date: '',
-        date_of_arrival: '',
-        safety_class: 'moderate-hazard',
-        location: '',
-        ghs_symbols: []
-      });
-
-      // Close modal or navigate
-      if (isModal && onClose) {
-        onClose();
-      } else if (!isModal) {
-        setCurrentView('chemicals');
-      }
 
     } catch (error) {
       console.error('❌ Failed to add chemical:', error);
       setError(error.message || 'Failed to add chemical. Please try again.');
+      
+      // Remove optimistic item on error
+      setChemicals(prev => prev.filter(chem => !chem.id.startsWith('temp-')));
     } finally {
       setApiLoading(false);
     }

@@ -162,11 +162,18 @@ export const AuthProvider = ({ children }) => {
       // Get user profile
       const profile = await getUserProfile(currentUser.id);
       console.log('🎭 User profile:', profile);
-      
+
+      // Temporary client-side fallback: treat super_admin as verified/active
+      // This is a safety measure so super_admin accounts are not locked out
+      // if the DB row hasn't been updated yet. Prefer fixing this in the DB.
+      const effectiveRole = profile.role || 'user';
+      const effectiveVerified = effectiveRole === 'super_admin' ? true : !!profile.verified;
+      const effectiveActive = effectiveRole === 'super_admin' ? true : !!profile.active;
+
       setUser(currentUser);
-      setUserRole(profile.role);
-      setUserVerified(profile.verified);
-      setUserActive(profile.active);
+      setUserRole(effectiveRole);
+      setUserVerified(effectiveVerified);
+      setUserActive(effectiveActive);
       console.log('✅ State updated - role:', profile.role, 'verified:', profile.verified, 'active:', profile.active);
       setError(null);
     } catch (error) {

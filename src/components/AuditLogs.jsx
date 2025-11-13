@@ -1,11 +1,13 @@
 // src/components/AuditLogs.jsx
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ChevronLeft, FileText, User, Clock, FlaskConical, Microscope, Search, Download, Upload, ArrowUp, ArrowDown, ChevronRight } from 'lucide-react';
 import { formatDate, exportToCSV, sortItems } from '../utils/helpers';
-import { DatabaseContext } from '../contexts/DatabaseContext';
+import { supabase } from '../lib/supabase/supabaseClient';
 
 const AuditLogs = ({ setCurrentView, userRole }) => {
-  const { auditLogs, loading, fetchAuditLogs, error } = useContext(DatabaseContext);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [actionFilter, setActionFilter] = useState('all');
   const [userFilter, setUserFilter] = useState('all');
@@ -15,11 +17,75 @@ const AuditLogs = ({ setCurrentView, userRole }) => {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
-  // Fetch audit logs when component mounts
-  useEffect(() => {
-    if (!auditLogs || auditLogs.length === 0) {
-      fetchAuditLogs();
+  // Fetch audit logs from Supabase
+  const fetchAuditLogs = async () => {
+    try {
+      setLoading(true);
+      const { data, error } = await supabase
+        .from('audit_logs')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      setAuditLogs(data || []);
+      setError('');
+    } catch (err) {
+      console.error('Error fetching audit logs:', err);
+      setError('Failed to load audit logs');
+    } finally {
+      setLoading(false);
     }
+  };
+
+  // Initial data load
+  useEffect(() => {
+    fetchAuditLogs();
+  }, []);
+
+  // Set up real-time subscription for audit_logs table
+  useEffect(() => {
+    console.log('Setting up real-time subscription for audit logs...');
+    
+    const subscription = supabase
+      .channel('audit-logs-realtime')
+      .on(
+        'postgres_changes',
+        {
+          event: '*', // Listen to INSERT, UPDATE, DELETE
+          schema: 'public',
+          table: 'audit_logs'
+        },
+        (payload) => {
+          console.log('Audit log change detected:', payload.eventType, payload);
+          
+          // Update state based on event type
+          if (payload.eventType === 'INSERT') {
+            // Add new log to the beginning (newest first)
+            setAuditLogs(prev => [payload.new, ...prev]);
+          } else if (payload.eventType === 'UPDATE') {
+            setAuditLogs(prev => 
+              prev.map(log => log.id === payload.new.id ? payload.new : log)
+            );
+          } else if (payload.eventType === 'DELETE') {
+            setAuditLogs(prev => 
+              prev.filter(log => log.id !== payload.old.id)
+            );
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log('✅ Real-time subscription active for audit logs');
+        } else if (status === 'CHANNEL_ERROR') {
+          console.error('❌ Real-time subscription error');
+        }
+      });
+
+    // Cleanup subscription on unmount
+    return () => {
+      console.log('Cleaning up real-time subscription for audit logs');
+      subscription.unsubscribe();
+    };
   }, []);
 
   // Get unique actions and users for filters

@@ -119,9 +119,35 @@ export function DatabaseProvider({ children }) {
     loadData();
   }, []);
 
-  // ✅ Set up real-time subscription for chemicals
+  // ✅ Set up real-time subscription for chemicals with debounce
   useEffect(() => {
     console.log('Setting up real-time subscription for chemicals...');
+    
+    let updateTimeout;
+    const pendingUpdates = new Map();
+    
+    const processUpdates = () => {
+      if (pendingUpdates.size === 0) return;
+      
+      const updates = Array.from(pendingUpdates.values());
+      pendingUpdates.clear();
+      
+      setChemicals(prev => {
+        let result = [...prev];
+        
+        for (const { type, payload } of updates) {
+          if (type === 'INSERT') {
+            result = [payload.new, ...result];
+          } else if (type === 'UPDATE') {
+            result = result.map(chem => chem.id === payload.new.id ? payload.new : chem);
+          } else if (type === 'DELETE') {
+            result = result.filter(chem => chem.id !== payload.old.id);
+          }
+        }
+        
+        return result;
+      });
+    };
     
     const chemicalsSubscription = supabase
       .channel('chemicals-realtime-context')
@@ -135,17 +161,15 @@ export function DatabaseProvider({ children }) {
         (payload) => {
           console.log('Chemicals change (context):', payload.eventType);
           
-          if (payload.eventType === 'INSERT') {
-            setChemicals(prev => [payload.new, ...prev]);
-          } else if (payload.eventType === 'UPDATE') {
-            setChemicals(prev =>
-              prev.map(chem => chem.id === payload.new.id ? payload.new : chem)
-            );
-          } else if (payload.eventType === 'DELETE') {
-            setChemicals(prev =>
-              prev.filter(chem => chem.id !== payload.old.id)
-            );
-          }
+          // Queue update instead of applying immediately
+          pendingUpdates.set(payload.new?.id || payload.old?.id, {
+            type: payload.eventType,
+            payload
+          });
+          
+          // Debounce: batch updates within 100ms window
+          clearTimeout(updateTimeout);
+          updateTimeout = setTimeout(processUpdates, 100);
         }
       )
       .subscribe((status) => {
@@ -155,13 +179,40 @@ export function DatabaseProvider({ children }) {
       });
 
     return () => {
+      clearTimeout(updateTimeout);
       chemicalsSubscription.unsubscribe();
     };
   }, []);
 
-  // ✅ Set up real-time subscription for equipment
+  // ✅ Set up real-time subscription for equipment with debounce
   useEffect(() => {
     console.log('Setting up real-time subscription for equipment...');
+    
+    let updateTimeout;
+    const pendingUpdates = new Map();
+    
+    const processUpdates = () => {
+      if (pendingUpdates.size === 0) return;
+      
+      const updates = Array.from(pendingUpdates.values());
+      pendingUpdates.clear();
+      
+      setEquipment(prev => {
+        let result = [...prev];
+        
+        for (const { type, payload } of updates) {
+          if (type === 'INSERT') {
+            result = [payload.new, ...result];
+          } else if (type === 'UPDATE') {
+            result = result.map(eq => eq.id === payload.new.id ? payload.new : eq);
+          } else if (type === 'DELETE') {
+            result = result.filter(eq => eq.id !== payload.old.id);
+          }
+        }
+        
+        return result;
+      });
+    };
     
     const equipmentSubscription = supabase
       .channel('equipment-realtime-context')
@@ -175,17 +226,15 @@ export function DatabaseProvider({ children }) {
         (payload) => {
           console.log('Equipment change (context):', payload.eventType);
           
-          if (payload.eventType === 'INSERT') {
-            setEquipment(prev => [payload.new, ...prev]);
-          } else if (payload.eventType === 'UPDATE') {
-            setEquipment(prev =>
-              prev.map(eq => eq.id === payload.new.id ? payload.new : eq)
-            );
-          } else if (payload.eventType === 'DELETE') {
-            setEquipment(prev =>
-              prev.filter(eq => eq.id !== payload.old.id)
-            );
-          }
+          // Queue update instead of applying immediately
+          pendingUpdates.set(payload.new?.id || payload.old?.id, {
+            type: payload.eventType,
+            payload
+          });
+          
+          // Debounce: batch updates within 100ms window
+          clearTimeout(updateTimeout);
+          updateTimeout = setTimeout(processUpdates, 100);
         }
       )
       .subscribe((status) => {
@@ -195,13 +244,40 @@ export function DatabaseProvider({ children }) {
       });
 
     return () => {
+      clearTimeout(updateTimeout);
       equipmentSubscription.unsubscribe();
     };
   }, []);
 
-  // ✅ Set up real-time subscription for usage logs
+  // ✅ Set up real-time subscription for usage logs with debounce
   useEffect(() => {
     console.log('Setting up real-time subscription for usage logs...');
+    
+    let updateTimeout;
+    const pendingUpdates = new Map();
+    
+    const processUpdates = () => {
+      if (pendingUpdates.size === 0) return;
+      
+      const updates = Array.from(pendingUpdates.values());
+      pendingUpdates.clear();
+      
+      setUsageLogs(prev => {
+        let result = [...prev];
+        
+        for (const { type, payload } of updates) {
+          if (type === 'INSERT') {
+            result = [payload.new, ...result];
+          } else if (type === 'UPDATE') {
+            result = result.map(log => log.id === payload.new.id ? payload.new : log);
+          } else if (type === 'DELETE') {
+            result = result.filter(log => log.id !== payload.old.id);
+          }
+        }
+        
+        return result;
+      });
+    };
     
     const usageLogsSubscription = supabase
       .channel('usage-logs-realtime-context')
@@ -215,17 +291,15 @@ export function DatabaseProvider({ children }) {
         (payload) => {
           console.log('Usage logs change (context):', payload.eventType);
           
-          if (payload.eventType === 'INSERT') {
-            setUsageLogs(prev => [payload.new, ...prev]);
-          } else if (payload.eventType === 'UPDATE') {
-            setUsageLogs(prev =>
-              prev.map(log => log.id === payload.new.id ? payload.new : log)
-            );
-          } else if (payload.eventType === 'DELETE') {
-            setUsageLogs(prev =>
-              prev.filter(log => log.id !== payload.old.id)
-            );
-          }
+          // Queue update instead of applying immediately
+          pendingUpdates.set(payload.new?.id || payload.old?.id, {
+            type: payload.eventType,
+            payload
+          });
+          
+          // Debounce: batch updates within 100ms window
+          clearTimeout(updateTimeout);
+          updateTimeout = setTimeout(processUpdates, 100);
         }
       )
       .subscribe((status) => {
@@ -235,13 +309,40 @@ export function DatabaseProvider({ children }) {
       });
 
     return () => {
+      clearTimeout(updateTimeout);
       usageLogsSubscription.unsubscribe();
     };
   }, []);
 
-  // ✅ Set up real-time subscription for audit logs
+  // ✅ Set up real-time subscription for audit logs with debounce
   useEffect(() => {
     console.log('Setting up real-time subscription for audit logs...');
+    
+    let updateTimeout;
+    const pendingUpdates = new Map();
+    
+    const processUpdates = () => {
+      if (pendingUpdates.size === 0) return;
+      
+      const updates = Array.from(pendingUpdates.values());
+      pendingUpdates.clear();
+      
+      setAuditLogs(prev => {
+        let result = [...prev];
+        
+        for (const { type, payload } of updates) {
+          if (type === 'INSERT') {
+            result = [payload.new, ...result];
+          } else if (type === 'UPDATE') {
+            result = result.map(log => log.id === payload.new.id ? payload.new : log);
+          } else if (type === 'DELETE') {
+            result = result.filter(log => log.id !== payload.old.id);
+          }
+        }
+        
+        return result;
+      });
+    };
     
     const auditLogsSubscription = supabase
       .channel('audit-logs-realtime-context')
@@ -255,17 +356,15 @@ export function DatabaseProvider({ children }) {
         (payload) => {
           console.log('Audit logs change (context):', payload.eventType);
           
-          if (payload.eventType === 'INSERT') {
-            setAuditLogs(prev => [payload.new, ...prev]);
-          } else if (payload.eventType === 'UPDATE') {
-            setAuditLogs(prev =>
-              prev.map(log => log.id === payload.new.id ? payload.new : log)
-            );
-          } else if (payload.eventType === 'DELETE') {
-            setAuditLogs(prev =>
-              prev.filter(log => log.id !== payload.old.id)
-            );
-          }
+          // Queue update instead of applying immediately
+          pendingUpdates.set(payload.new?.id || payload.old?.id, {
+            type: payload.eventType,
+            payload
+          });
+          
+          // Debounce: batch updates within 100ms window
+          clearTimeout(updateTimeout);
+          updateTimeout = setTimeout(processUpdates, 100);
         }
       )
       .subscribe((status) => {
@@ -275,6 +374,7 @@ export function DatabaseProvider({ children }) {
       });
 
     return () => {
+      clearTimeout(updateTimeout);
       auditLogsSubscription.unsubscribe();
     };
   }, []);

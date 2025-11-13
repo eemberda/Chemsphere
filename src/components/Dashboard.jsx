@@ -132,26 +132,6 @@ const Dashboard = () => {
           )}
         />
       </div>
-      
-      {/* DEBUG BUTTON - Remove after fixing */}
-      <button
-        onClick={() => {
-          console.log('🔍 Triggering database diagnostic...');
-          checkDatabaseState();
-        }}
-        style={{
-          padding: '10px 20px',
-          marginTop: '20px',
-          backgroundColor: '#ff9800',
-          color: 'white',
-          border: 'none',
-          borderRadius: '4px',
-          cursor: 'pointer',
-          fontSize: '12px'
-        }}
-      >
-        🔍 Check Database State (see console)
-      </button>
     </>
   );
 };

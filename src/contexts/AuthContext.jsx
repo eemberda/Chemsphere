@@ -369,17 +369,13 @@ export const AuthProvider = ({ children }) => {
       // Small delay to ensure clean state
       await new Promise(resolve => setTimeout(resolve, 500));
       
-      const redirectUrl = `${window.location.origin}/#/auth/callback`;
+      const redirectUrl = `${window.location.origin}/auth/callback`;
       console.log('🔄 Initiating Google OAuth with redirect:', redirectUrl);
       
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: redirectUrl,
-          queryParams: {
-            access_type: 'offline',
-            prompt: 'consent',
-          }
+          redirectTo: redirectUrl
         }
       });
       

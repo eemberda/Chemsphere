@@ -151,9 +151,7 @@ const OpenedChemicals = ({ setCurrentView, userRole, refreshData, addAuditLog, o
   const handleAddLog = async (newLog) => {
     try {
       // Real-time subscription will automatically update the list
-      if (refreshData) {
-        await refreshData();
-      }
+      // No need to manually refresh unless you want to force it
       
       addAuditLog({
         type: 'usage_log',
@@ -468,4 +466,4 @@ const OpenedChemicals = ({ setCurrentView, userRole, refreshData, addAuditLog, o
   );
 };
 
-export default OpenedChemicals;
+export default OpenedChemicals; 

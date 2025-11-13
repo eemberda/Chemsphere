@@ -265,7 +265,12 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
   return (
     <div>
       <div className="list-header">
-        <h1 className="list-title">Equipment</h1>
+        <div>
+          <h1 className="list-title">Equipment</h1>
+          <p className="text-sm text-gray-600 mt-1">
+            Total Equipment: {equipment.length}
+          </p>
+        </div>
         {isAdmin && (
           <button 
             onClick={() => setShowAddModal(true)}
@@ -432,7 +437,9 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
           ))}
           
           {currentItems.length === 0 && (
-            <p className="no-data">No equipment found</p>
+            <p className="no-data">
+              {equipment.length === 0 ? 'No equipment found' : 'No equipment matches your search'}
+            </p>
           )}
         </div>
 

@@ -167,6 +167,7 @@ export const AuthProvider = ({ children }) => {
       setUserRole(profile.role);
       setUserVerified(profile.verified);
       setUserActive(profile.active);
+      console.log('✅ State updated - role:', profile.role, 'verified:', profile.verified, 'active:', profile.active);
       setError(null);
     } catch (error) {
       console.error('Error updating user state:', error);
@@ -407,12 +408,21 @@ export const AuthProvider = ({ children }) => {
   }
 
   const isAdminOrSuperAdmin = () => {
-    return (
+    const result = (
       user &&
       (userRole === 'admin' || userRole === 'super_admin') &&
       userVerified &&
       userActive
     );
+    console.log('🔐 isAdminOrSuperAdmin check:', {
+      hasUser: !!user,
+      userRole,
+      isAdminOrSuperAdmin: userRole === 'admin' || userRole === 'super_admin',
+      userVerified,
+      userActive,
+      result
+    });
+    return result;
   };
 
   return (

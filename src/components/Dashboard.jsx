@@ -2,6 +2,7 @@ import React, { useState, useEffect, useContext, useCallback } from 'react';
 import DashboardCard from './DashboardCard';
 import { DatabaseContext } from '../contexts/DatabaseContext';
 import { supabase } from '../lib/supabase/supabaseClient';
+import { checkDatabaseState } from '../services/userService';
 
 const Dashboard = () => {
   const { chemicals, setChemicals, loading: contextLoading } = useContext(DatabaseContext);
@@ -225,6 +226,26 @@ const Dashboard = () => {
           )}
         />
       </div>
+      
+      {/* DEBUG BUTTON - Remove after fixing */}
+      <button
+        onClick={() => {
+          console.log('🔍 Triggering database diagnostic...');
+          checkDatabaseState();
+        }}
+        style={{
+          padding: '10px 20px',
+          marginTop: '20px',
+          backgroundColor: '#ff9800',
+          color: 'white',
+          border: 'none',
+          borderRadius: '4px',
+          cursor: 'pointer',
+          fontSize: '12px'
+        }}
+      >
+        🔍 Check Database State (see console)
+      </button>
     </>
   );
 };

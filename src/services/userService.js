@@ -565,3 +565,48 @@ export const canUserAccessSystem = async (userId) => {
     return false;
   }
 };
+
+// Diagnostic function to check database state
+export const checkDatabaseState = async () => {
+  try {
+    console.log('🔍 Checking database state...');
+    
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      console.log('❌ No authenticated user');
+      return;
+    }
+    
+    console.log('👤 Current authenticated user:', user.id, user.email);
+    
+    // Get current user's profile
+    const { data: profile, error: profileError } = await supabase
+      .from('users')
+      .select('*')
+      .eq('id', user.id)
+      .single();
+    
+    if (profileError) {
+      console.error('❌ Error fetching profile:', profileError);
+    } else {
+      console.log('📋 Current user profile in database:', profile);
+    }
+    
+    // Check all users and their roles
+    const { data: allUsers, error: usersError } = await supabase
+      .from('users')
+      .select('id, username, email, role, verified, active');
+    
+    if (usersError) {
+      console.error('❌ Error fetching all users:', usersError);
+    } else {
+      console.log('👥 All users in database:');
+      allUsers?.forEach(u => {
+        console.log(`  - ${u.username} (${u.email}): role=${u.role}, verified=${u.verified}, active=${u.active}`);
+      });
+    }
+    
+  } catch (error) {
+    console.error('❌ Error checking database state:', error);
+  }
+};

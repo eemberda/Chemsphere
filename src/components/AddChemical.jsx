@@ -137,9 +137,38 @@ const AddChemical = ({
 
       // Replace optimistic item with real item from API
       if (newChemical && newChemical.id) {
-        setChemicals(prev => 
-          prev.map(chem => chem.id === optimisticChemical.id ? newChemical : chem)
-        );
+        setChemicals(prev => {
+          // First try to replace by exact optimistic id
+          let replaced = false;
+          const mapped = prev.map(chem => {
+            if (chem.id === optimisticChemical.id) {
+              replaced = true;
+              return newChemical;
+            }
+
+            // Fallback: some realtime events or API normalization may have
+            // already inserted the real item before the API response arrives.
+            // Attempt to match an optimistic item by unique fields (batch_number + name).
+            if (!replaced && typeof chem.id === 'string' && chem.id.startsWith('temp-') &&
+                chem.batch_number === newChemical.batch_number && chem.name === newChemical.name) {
+              replaced = true;
+              return newChemical;
+            }
+
+            return chem;
+          });
+
+          // If we didn't find an optimistic item to replace, ensure we don't
+          // accidentally duplicate the new item — add it only if it's not present.
+          if (!replaced) {
+            const exists = prev.some(c => c.id === newChemical.id || (c.batch_number === newChemical.batch_number && c.name === newChemical.name));
+            if (!exists) {
+              return [newChemical, ...prev];
+            }
+          }
+
+          return mapped;
+        });
       }
 
       // Add audit log

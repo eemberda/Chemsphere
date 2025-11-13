@@ -89,9 +89,36 @@ const AddEquipment = ({
 
       // Replace optimistic item with real item from API
       if (newEquipment && newEquipment.id) {
-        setEquipment(prev =>
-          prev.map(eq => eq.id === optimisticEquipment.id ? newEquipment : eq)
-        );
+        setEquipment(prev => {
+          // Try exact optimistic id replacement first
+          let replaced = false;
+          const mapped = prev.map(eq => {
+            if (eq.id === optimisticEquipment.id) {
+              replaced = true;
+              return newEquipment;
+            }
+
+            // Fallback: match by serial_id + name for cases where the
+            // real record was inserted (via realtime) before the API response
+            if (!replaced && typeof eq.id === 'string' && eq.id.startsWith('temp-') &&
+                eq.serial_id === newEquipment.serial_id && eq.name === newEquipment.name) {
+              replaced = true;
+              return newEquipment;
+            }
+
+            return eq;
+          });
+
+          // If nothing was replaced, ensure we don't duplicate the new item
+          if (!replaced) {
+            const exists = prev.some(e => e.id === newEquipment.id || (e.serial_id === newEquipment.serial_id && e.name === newEquipment.name));
+            if (!exists) {
+              return [newEquipment, ...prev];
+            }
+          }
+
+          return mapped;
+        });
       }
 
       // Add audit log

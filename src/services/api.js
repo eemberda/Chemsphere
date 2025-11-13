@@ -2,15 +2,21 @@
 import { supabase } from '../lib/supabase/supabaseClient';
 import { normalizeGhsSymbols } from '../utils/helpers';
 
-// Helper function to convert snake_case to camelCase for frontend
-const toCamelCase = (obj) => {
-  if (!obj || typeof obj !== 'object') return obj;
-  
+// Recursive helper to normalize DB records (snake_case) to camelCase for frontend
+const normalizeRecord = (input) => {
+  if (input === null || input === undefined) return input;
+  if (Array.isArray(input)) return input.map(item => normalizeRecord(item));
+  if (typeof input !== 'object') return input;
+
   const result = {};
-  for (const [key, value] of Object.entries(obj)) {
+  for (const [key, value] of Object.entries(input)) {
+    // convert snake_case to camelCase
     const camelKey = key.replace(/_([a-z])/g, (g) => g[1].toUpperCase());
-    result[camelKey] = value;
+
+    // normalize nested objects/arrays
+    result[camelKey] = normalizeRecord(value);
   }
+
   return result;
 };
 
@@ -35,8 +41,8 @@ export const getChemicals = async () => {
     
   if (error) throw error;
   
-  // Convert snake_case to camelCase for frontend
-  return data.map(item => toCamelCase(item));
+  // Normalize records for frontend
+  return data.map(item => normalizeRecord(item));
 };
 
 export const getChemical = async (id) => {
@@ -48,14 +54,15 @@ export const getChemical = async (id) => {
     
   if (error) throw error;
   
-  // Convert snake_case to camelCase for frontend
-  return toCamelCase(data);
+  return normalizeRecord(data);
 };
 
 export const createChemical = async (data) => {
-  // Convert camelCase to snake_case for database
-  const dbData = toSnakeCase(data);
-  
+  // If data already appears to be in DB shape (snake_case), don't convert
+  const dbData = (data && (data.brandname || data.volume_per_unit || data.initial_quantity !== undefined))
+    ? data
+    : toSnakeCase(data);
+
   const { data: newChemical, error } = await supabase
     .from('chemicals')
     .insert([dbData])
@@ -63,9 +70,7 @@ export const createChemical = async (data) => {
     .single();
     
   if (error) throw error;
-  
-  // Convert snake_case to camelCase for frontend
-  return toCamelCase(newChemical);
+  return normalizeRecord(newChemical);
 };
 
 export const updateChemical = async (id, data) => {
@@ -84,8 +89,7 @@ export const updateChemical = async (id, data) => {
     throw error;
   }
   
-  // Convert snake_case to camelCase for frontend
-  return toCamelCase(updatedChemical);
+  return normalizeRecord(updatedChemical);
 };
 
 export const deleteChemical = async (id) => {
@@ -107,8 +111,7 @@ export const getEquipment = async () => {
     
   if (error) throw error;
   
-  // Convert snake_case to camelCase for frontend
-  return data.map(item => toCamelCase(item));
+  return data.map(item => normalizeRecord(item));
 };
 
 export const getEquipmentById = async (id) => {
@@ -120,14 +123,15 @@ export const getEquipmentById = async (id) => {
     
   if (error) throw error;
   
-  // Convert snake_case to camelCase for frontend
-  return toCamelCase(data);
+  return normalizeRecord(data);
 };
 
 export const createEquipment = async (data) => {
-  // Convert camelCase to snake_case for database
-  const dbData = toSnakeCase(data);
-  
+  // If data already appears to be in DB shape (snake_case), don't convert
+  const dbData = (data && (data.purchase_date || data.serial_id || data.warranty_expiration))
+    ? data
+    : toSnakeCase(data);
+
   const { data: newEquipment, error } = await supabase
     .from('equipment')
     .insert([dbData])
@@ -135,9 +139,7 @@ export const createEquipment = async (data) => {
     .single();
     
   if (error) throw error;
-  
-  // Convert snake_case to camelCase for frontend
-  return toCamelCase(newEquipment);
+  return normalizeRecord(newEquipment);
 };
 
 export const updateEquipment = async (id, data) => {
@@ -160,8 +162,7 @@ export const updateEquipment = async (id, data) => {
   
   console.log('✅ Equipment update successful:', updatedEquipment);
   
-  // Convert snake_case to camelCase for frontend
-  const result = toCamelCase(updatedEquipment);
+  const result = normalizeRecord(updatedEquipment);
   console.log('🔄 Converted result for frontend:', result);
   return result;
 };
@@ -189,7 +190,7 @@ export const getAuditLogs = async () => {
     .order('created_at', { ascending: false });
     
   if (error) throw error;
-  return data;
+  return normalizeRecord(data || []);
 };
 
 // Usage Logs API
@@ -204,7 +205,7 @@ export const logChemicalUsage = async (data) => {
     .single();
     
   if (error) throw error;
-  return newLog;
+  return normalizeRecord(newLog);
 };
 
 export const getChemicalUsageLogs = async (userId) => {
@@ -218,10 +219,11 @@ export const getChemicalUsageLogs = async (userId) => {
     .order('created_at', { ascending: false });
     
   if (error) throw error;
-  return data.map(log => ({
+  const normalized = normalizeRecord(data || []);
+  return normalized.map(log => ({
     ...log,
-    chemical_name: log.chemical?.name,
-    chemical_id: log.chemical?.id
+    chemicalName: log.chemical?.name,
+    chemicalId: log.chemical?.id
   }));
 };
 
@@ -237,7 +239,7 @@ export const updateChemicalUsageLog = async (id, data) => {
     .single();
     
   if (error) throw error;
-  return updatedLog;
+  return normalizeRecord(updatedLog);
 };
 
 export const deleteChemicalUsageLog = async (id) => {

@@ -1,15 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import { format } from 'date-fns';
 import { Search, Download, Upload, ArrowUp, ArrowDown } from 'lucide-react';
 import { csvService } from '../services/csvService';
-import { supabase } from '../lib/supabase/supabaseClient';
+import { DatabaseContext } from '../contexts/DatabaseContext';
 import { safetyColors, ghsSymbols } from '../utils/data';
 import { normalizeGhsSymbols, filterChemicals, sortItems, getChemicalSortOptions, exportToCSV} from '../utils/helpers';
 import { importChemicals } from '../services/api';
 
 const ExpiredChemicals = ({ setSelectedItem, setCurrentView, userRole }) => {
-  const [chemicals, setChemicals] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [filterClass, setFilterClass] = useState('all');
@@ -17,75 +15,9 @@ const ExpiredChemicals = ({ setSelectedItem, setCurrentView, userRole }) => {
   const [sortDirection, setSortDirection] = useState('asc');
   const [importLoading, setImportLoading] = useState(false);
 
-  // Fetch chemicals from Supabase
-  const fetchChemicals = async () => {
-    try {
-      setLoading(true);
-      const { data, error } = await supabase
-        .from('chemicals')
-        .select('*')
-        .order('created_at', { ascending: false });
+  const { chemicals, loading, addAuditLog, fetchChemicals } = useContext(DatabaseContext);
 
-      if (error) throw error;
-      setChemicals(data || []);
-      setError('');
-    } catch (err) {
-      console.error('Error fetching chemicals:', err);
-      setError('Failed to load chemicals');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Initial data load
-  useEffect(() => {
-    fetchChemicals();
-  }, []);
-
-  // Set up real-time subscription for chemicals table
-  useEffect(() => {
-    console.log('Setting up real-time subscription for expired chemicals...');
-    
-    const subscription = supabase
-      .channel('expired-chemicals-realtime')
-      .on(
-        'postgres_changes',
-        {
-          event: '*', // Listen to INSERT, UPDATE, DELETE
-          schema: 'public',
-          table: 'chemicals'
-        },
-        (payload) => {
-          console.log('Chemical change detected:', payload.eventType, payload);
-          
-          // Update state based on event type
-          if (payload.eventType === 'INSERT') {
-            setChemicals(prev => [payload.new, ...prev]);
-          } else if (payload.eventType === 'UPDATE') {
-            setChemicals(prev => 
-              prev.map(chem => chem.id === payload.new.id ? payload.new : chem)
-            );
-          } else if (payload.eventType === 'DELETE') {
-            setChemicals(prev => 
-              prev.filter(chem => chem.id !== payload.old.id)
-            );
-          }
-        }
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          console.log('✅ Real-time subscription active for expired chemicals');
-        } else if (status === 'CHANNEL_ERROR') {
-          console.error('❌ Real-time subscription error');
-        }
-      });
-
-    // Cleanup subscription on unmount
-    return () => {
-      console.log('Cleaning up real-time subscription for expired chemicals');
-      subscription.unsubscribe();
-    };
-  }, []);
+  // DatabaseContext provides chemicals and realtime updates (debounced)
 
   // Set up daily midnight check for newly expired chemicals
   useEffect(() => {
@@ -109,27 +41,9 @@ const ExpiredChemicals = ({ setSelectedItem, setCurrentView, userRole }) => {
     const timeout = checkMidnight();
     
     return () => clearTimeout(timeout);
-  }, []);
+  }, [fetchChemicals]);
 
-  // Add audit log to Supabase
-  const addAuditLog = async (logEntry) => {
-    try {
-      const { error } = await supabase
-        .from('audit_logs')
-        .insert([{
-          type: logEntry.type,
-          action: logEntry.action,
-          item_name: logEntry.itemName,
-          user_role: logEntry.user,
-          timestamp: logEntry.timestamp,
-          details: logEntry.details
-        }]);
-
-      if (error) throw error;
-    } catch (err) {
-      console.error('Error adding audit log:', err);
-    }
-  };
+  // Use `addAuditLog` from DatabaseContext (if available)
 
   // Filter only expired chemicals
   const expiredChemicals = chemicals.filter(chemical => {

@@ -1,8 +1,9 @@
 // src/components/AddLogEntry.jsx
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useContext } from 'react';
 import { Save, X, User, Calendar, FlaskConical, Microscope, MapPin } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { logChemicalUsage } from '../services/usageLogService';
+import { DatabaseContext } from '../contexts/DatabaseContext';
 import { createChemical, updateChemicalQuantity } from '../services/chemicalService'; 
 
 // Constants
@@ -59,6 +60,7 @@ const AddLogEntry = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const { user: authUser } = useAuth();
+  const { setUsageLogs } = useContext(DatabaseContext);
 
   // Initialize user name
   useEffect(() => {
@@ -296,8 +298,42 @@ const AddLogEntry = ({
 
           // Step 3: Log the usage
           console.log('📋 Logging usage...');
-          await logChemicalUsage(usageData);
-          console.log('✅ Usage logged');
+          const createdLog = await logChemicalUsage(usageData);
+          console.log('✅ Usage logged', createdLog);
+
+          // Replace optimistic log in context (if present) or add if missing
+          try {
+            if (createdLog) {
+              setUsageLogs(prev => {
+                let replaced = false;
+                const mapped = prev.map(log => {
+                  if (log.id && typeof log.id === 'string' && log.id.startsWith('temp-') &&
+                      log.user_name === optimisticLog.user_name && log.date === optimisticLog.date) {
+                    replaced = true;
+                    return createdLog;
+                  }
+
+                  // Fallback: match by timestamp + user
+                  if (!replaced && (log.date === createdLog.date || log.created_at === createdLog.created_at) &&
+                      (log.user_name === createdLog.user_name || log.userName === createdLog.userName)) {
+                    replaced = true;
+                    return createdLog;
+                  }
+
+                  return log;
+                });
+
+                if (!replaced) {
+                  const exists = prev.some(l => l.id === createdLog.id || (l.date === createdLog.date && l.user_name === createdLog.user_name));
+                  if (!exists) return [createdLog, ...prev];
+                }
+
+                return mapped;
+              });
+            }
+          } catch (err) {
+            console.error('Error integrating created log into context:', err);
+          }
 
           // Step 4: Add audit log
           if (addAuditLog) {

@@ -24,7 +24,6 @@ export function DatabaseProvider({ children }) {
   // ✅ Fetch chemicals (one-time)
   const fetchChemicals = async () => {
     try {
-      setLoading(true);
       setError(null);
       const result = await getChemicals();
       const data = result.data || [];
@@ -34,15 +33,12 @@ export function DatabaseProvider({ children }) {
       console.error('Error fetching chemicals:', err);
       setError('Failed to fetch chemicals.');
       return [];
-    } finally {
-      setLoading(false);
     }
   };
 
   // ✅ Fetch equipment (one-time)
   const fetchEquipment = async () => {
     try {
-      setLoading(true);
       const result = await getEquipment();
       const data = result.data || [];
       setEquipment(data);
@@ -51,8 +47,6 @@ export function DatabaseProvider({ children }) {
       console.error('Error fetching equipment:', err);
       setError('Failed to fetch equipment.');
       return [];
-    } finally {
-      setLoading(false);
     }
   };
 

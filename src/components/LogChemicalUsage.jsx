@@ -19,8 +19,69 @@ const LogChemicalUsage = ({ setCurrentView, userRole, onViewLogDetail }) => {
   const [autocompleteSuggestions, setAutocompleteSuggestions] = useState([]);
   const [showAutocomplete, setShowAutocomplete] = useState(false);
 
+<<<<<<< HEAD
   // Filter and sort logs from context
   const filteredLogs = (usageLogs || []).filter(log => {
+=======
+  // Fetch all logs
+  const fetchAllLogs = async () => {
+    try {
+      setLoading(true);
+      const allLogs = await getChemicalUsageLogs();
+      
+      const formattedLogs = allLogs.map(log => ({
+        id: log.id,
+        type: 'usage_log',
+        user_id: log.user_id,
+        user_name: log.user_name,
+        userName: log.user_name || 'Unknown User',
+        date: log.date,
+        notes: log.notes,
+        location: log.location,
+        created_at: log.created_at,
+        updated_at: log.updated_at,
+        equipment: log.equipment || [],
+        chemicals: log.chemicals || []
+      })).sort((a, b) => new Date(b.date) - new Date(a.date));
+      
+      setLogs(formattedLogs);
+    } catch (error) {
+      console.error('Error fetching usage logs:', error);
+      alert('Failed to fetch usage logs');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Initial fetch only if we don't already have logs locally
+  useEffect(() => {
+    // Try to restore cached logs from sessionStorage to avoid loader flicker
+    try {
+      const cached = sessionStorage.getItem('cachedUsageLogs');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setLogs(parsed);
+        }
+      }
+    } catch {
+      // ignore parse errors
+    }
+
+    if (!logs || logs.length === 0) {
+      fetchAllLogs().then((fetched) => {
+        try {
+          if (fetched && Array.isArray(fetched)) sessionStorage.setItem('cachedUsageLogs', JSON.stringify(fetched));
+        } catch {
+          // ignore storage errors
+        }
+      });
+    }
+  }, [logs]);
+
+  // Filter and sort logs
+  const filteredLogs = logs.filter(log => {
+>>>>>>> parent of 20d921f (Update LogChemicalUsage.jsx)
     const matchesSearch = searchTerm === '' || 
       (log.userName || log.user_name)?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       log.notes?.toLowerCase().includes(searchTerm.toLowerCase()) ||

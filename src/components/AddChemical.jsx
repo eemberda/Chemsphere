@@ -138,42 +138,13 @@ const AddChemical = ({
 
       console.log('✅ Chemical created successfully:', newChemical);
 
-      // Replace optimistic item with real item from API
+      // Simply remove the temp item - real-time subscription will add the real one
       if (newChemical && newChemical.id) {
-        console.log('🔄 Replacing optimistic item with real item:', newChemical);
-        setChemicals(prev => {
-          console.log('📊 Current chemicals before replacement:', prev.length);
-          
-          // Remove ONLY temp items that match this chemical (by batch_number + name)
-          const withoutMatchingTemp = prev.filter(chem => {
-            // Always keep non-temp items (real items from DB)
-            if (!chem.id || typeof chem.id !== 'string' || !chem.id.startsWith('temp-')) {
-              return true;
-            }
-            // Remove ONLY temp items that match the new chemical's batch_number and name
-            const shouldRemove = chem.batch_number === newChemical.batch_number && chem.name === newChemical.name;
-            if (shouldRemove) {
-              console.log('🗑️ Removing temp item:', chem.id);
-            }
-            return !shouldRemove;
-          });
-          
-          console.log('📊 After removing temp items:', withoutMatchingTemp.length);
-          
-          // Check if the real item already exists (from real-time subscription)
-          const realItemExists = withoutMatchingTemp.some(c => c.id === newChemical.id);
-          console.log('✅ Real item exists from real-time?', realItemExists);
-          
-          // If real item doesn't exist yet, add it from API response
-          if (!realItemExists) {
-            console.log('➕ Adding real item from API response');
-            return [newChemical, ...withoutMatchingTemp];
-          }
-          
-          // Real item already exists from real-time, just return the cleaned list
-          console.log('✓ Real item already in list from real-time');
-          return withoutMatchingTemp;
-        });
+        console.log('🧹 Cleaning up temp item, real-time will add real item');
+        setChemicals(prev => prev.filter(chem => 
+          !chem.id || typeof chem.id !== 'string' || !chem.id.startsWith('temp-') || 
+          !(chem.batch_number === chemicalData.batch_number && chem.name === chemicalData.name)
+        ));
       }
 
       // Add audit log

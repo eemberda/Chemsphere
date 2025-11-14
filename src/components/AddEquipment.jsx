@@ -83,38 +83,13 @@ const AddEquipment = ({
 
       console.log('✅ Equipment created successfully:', newEquipment);
 
-      // Replace optimistic item with real item from API
+      // Simply remove the temp item - real-time subscription will add the real one
       if (newEquipment && newEquipment.id) {
-        console.log('🔄 Replacing optimistic equipment with real item:', newEquipment);
-        setEquipment(prev => {
-          console.log('📊 Current equipment before replacement:', prev.length);
-          
-          // Remove any temp items with matching serial_id and name
-          const withoutTemp = prev.filter(eq => {
-            if (!eq.id || typeof eq.id !== 'string' || !eq.id.startsWith('temp-')) {
-              return true;
-            }
-            const shouldRemove = eq.serial_id === newEquipment.serial_id && eq.name === newEquipment.name;
-            if (shouldRemove) {
-              console.log('🗑️ Removing temp equipment:', eq.id);
-            }
-            return !shouldRemove;
-          });
-          
-          console.log('📊 After removing temp equipment:', withoutTemp.length);
-          
-          // Check if real item already exists (from real-time subscription)
-          const exists = withoutTemp.some(e => e.id === newEquipment.id);
-          console.log('✅ Real equipment exists from real-time?', exists);
-          
-          if (!exists) {
-            console.log('➕ Adding real equipment from API response');
-            return [newEquipment, ...withoutTemp];
-          }
-          
-          console.log('✓ Real equipment already in list from real-time');
-          return withoutTemp;
-        });
+        console.log('🧹 Cleaning up temp equipment, real-time will add real item');
+        setEquipment(prev => prev.filter(eq => 
+          !eq.id || typeof eq.id !== 'string' || !eq.id.startsWith('temp-') || 
+          !(eq.serial_id === equipmentData.serial_id && eq.name === equipmentData.name)
+        ));
       }
 
       // Add audit log

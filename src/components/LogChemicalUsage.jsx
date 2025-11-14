@@ -54,29 +54,31 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
 
   // Initial fetch only if we don't already have logs locally
   useEffect(() => {
-    // Try to restore cached logs from sessionStorage to avoid loader flicker
+  // Try to restore cached logs from sessionStorage to avoid loader flicker
+  try {
+    const cached = sessionStorage.getItem('cachedUsageLogs');
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        setLogs(parsed);
+      }
+    }
+  } catch {
+    // ignore parse errors
+  }
+
+  // Fetch logs from database once
+  fetchAllLogs().then((fetched) => {
     try {
-      const cached = sessionStorage.getItem('cachedUsageLogs');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setLogs(parsed);
-        }
+      if (fetched && Array.isArray(fetched)) {
+        sessionStorage.setItem('cachedUsageLogs', JSON.stringify(fetched));
       }
     } catch {
-      // ignore parse errors
+      // ignore storage errors
     }
+  });
+}, []); // <-- empty dependency array
 
-    if (!logs || logs.length === 0) {
-      fetchAllLogs().then((fetched) => {
-        try {
-          if (fetched && Array.isArray(fetched)) sessionStorage.setItem('cachedUsageLogs', JSON.stringify(fetched));
-        } catch {
-          // ignore storage errors
-        }
-      });
-    }
-  }, [logs]);
 
   // Filter and sort logs
   const filteredLogs = logs.filter(log => {

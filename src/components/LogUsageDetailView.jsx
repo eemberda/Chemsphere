@@ -135,7 +135,7 @@ const LogUsageDetailView = ({ selectedLog, setCurrentView, userRole, refreshData
   };
 
   // Check if current user can edit/delete
-  const canModify = (userRole === 'admin') || selectedLog?.user_id === authUser?.id;
+  const canModify = userRole === 'admin' || selectedLog?.user_id === authUser?.id;
 
   // Safe data access functions
   const getSafeChemicals = () => {

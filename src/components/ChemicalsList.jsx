@@ -21,7 +21,7 @@ const ChemicalsList = ({ setSelectedItem, setCurrentView, userRole, refreshData 
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
-  const isAdmin = userRole === 'admin' || userRole === 'super_admin';
+  const isAdmin = userRole === 'admin';
   // Filter out expired chemicals from the main inventory
   const nonExpiredChemicals = chemicals.filter(chemical => {
     if (!chemical.expiration_date) return true; // If no expiration date, consider it not expired

@@ -87,15 +87,18 @@ const AdminDebug = () => {
       </div>
 
       <div className="mb-4 text-sm text-gray-700">
-        - If `userRow.role` is not `super_admin`, update it in Supabase.
+        - If `userRow.role` is not `admin`, update it in Supabase (only for trusted accounts).
         <br/>- If the `public.users` row is missing, the trigger that inserts profiles may not have fired. You can re-run the profile insert or create the row manually.
       </div>
 
       <div className="mb-4">
         <strong>Quick SQL to run in Supabase SQL editor (copy/paste):</strong>
         <pre style={{ background: '#f6f8fa', padding: 12 }}>
-{`-- Set this user's role to super_admin (replace <USER_UUID> with the id shown above)
-UPDATE public.users SET role = 'super_admin' WHERE id = '<USER_UUID>';
+{`-- Set this user's role to admin (replace <USER_UUID> with the id shown above)
+UPDATE public.users SET role = 'admin' WHERE id = '<USER_UUID>';
+
+-- Or verify+activate the account without changing role:
+UPDATE public.users SET verified = true, active = true WHERE id = '<USER_UUID>';
 
 -- Confirm the row:
 SELECT * FROM public.users WHERE id = '<USER_UUID>';

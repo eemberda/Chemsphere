@@ -22,7 +22,7 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
-  const isAdmin = userRole === 'admin' || userRole === 'super_admin';
+  const isAdmin = userRole === 'admin';
 
   // Filter and sort equipment
   const filteredEquipment = filterEquipment(equipment, searchTerm, statusFilter, sortField, sortDirection);

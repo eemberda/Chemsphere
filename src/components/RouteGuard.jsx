@@ -3,7 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 
 const RouteGuard = ({ children, requireAdmin = false }) => {
-  const { user, userVerified, userActive, isAdmin, userRole, loading, isLockedOut, isAdminOrSuperAdmin } = useAuth();
+  const { user, userVerified, userActive, isAdmin, userRole, loading, isLockedOut } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -17,8 +17,8 @@ const RouteGuard = ({ children, requireAdmin = false }) => {
           },
         });
       } 
-      // Allow both admin and super_admin if requireAdmin is true
-      else if (requireAdmin && !isAdminOrSuperAdmin) {
+      // Allow admin if requireAdmin is true
+      else if (requireAdmin && !isAdmin) {
         navigate('/unauthorized', {
           state: {
             message: 'Admin or Super Admin privileges required to access this page.',
@@ -33,7 +33,7 @@ const RouteGuard = ({ children, requireAdmin = false }) => {
   }
 
   const canAccessSystem = user && userVerified && userActive && !isLockedOut;
-  const hasRequiredRole = !requireAdmin || isAdminOrSuperAdmin;
+  const hasRequiredRole = !requireAdmin || isAdmin;
 
   if (!canAccessSystem || !hasRequiredRole) {
     return null;

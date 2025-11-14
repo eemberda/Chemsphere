@@ -6,7 +6,6 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "approve-user": "node scripts/approve-user.js",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",

@@ -410,14 +410,14 @@ export const AuthProvider = ({ children }) => {
   const isAdminOrSuperAdmin = () => {
     const result = (
       user &&
-      (userRole === 'admin' || userRole === 'super_admin') &&
+      (userRole === 'admin') &&
       userVerified &&
       userActive
     );
     console.log('🔐 isAdminOrSuperAdmin check:', {
       hasUser: !!user,
       userRole,
-      isAdminOrSuperAdmin: userRole === 'admin' || userRole === 'super_admin',
+      isAdminOrSuperAdmin: userRole === 'admin',
       userVerified,
       userActive,
       result

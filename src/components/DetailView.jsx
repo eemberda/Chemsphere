@@ -78,7 +78,7 @@ const DetailView = ({
   const { addAuditLog } = useContext(DatabaseContext);
   const { user } = useAuth();
   
-  const isAdmin = userRole === 'admin' || userRole === 'super_admin';
+  const isAdmin = userRole === 'admin';
   const isChemical = selectedItem?.type === 'chemical';
 
   // Helper functions

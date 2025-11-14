@@ -6,11 +6,11 @@ import { DatabaseContext } from '../contexts/DatabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 
 const LOCATION_OPTIONS = [
-  { value: 'flammable', label: 'Red: Flammable', color: 'red' },
-  { value: 'health-hazard', label: 'Blue: Health Hazard', color: 'blue' },
-  { value: 'reactive', label: 'Yellow: Reactive', color: 'yellow' },
-  { value: 'corrosive', label: 'White: Corrosive', color: 'white' },
-  { value: 'moderate-hazard', label: 'Gray: Moderate Hazard', color: 'gray' },
+  { value: 'flammable', label: 'Flammable', color: 'red', safetyClass: 'flammable' },
+  { value: 'health-hazard', label: 'Health Hazard', color: 'blue', safetyClass: 'toxic' },
+  { value: 'reactive', label: 'Reactive', color: 'yellow', safetyClass: 'reactive' },
+  { value: 'corrosive', label: 'Corrosive', color: 'white', safetyClass: 'corrosive' },
+  { value: 'moderate-hazard', label: 'Moderate Hazard', color: 'gray', safetyClass: 'moderate-hazard' },
 ];
 
 const AddChemical = ({ 
@@ -31,6 +31,7 @@ const AddChemical = ({
     unit_measure: 'mL',
     initial_quantity: '',
     current_quantity: '',
+    low_stock_threshold: '',
     expiration_date: '',
     date_of_arrival: '',
     safety_class: 'moderate-hazard',
@@ -80,9 +81,8 @@ const AddChemical = ({
       // Combine unit_value and unit_measure for the database
       const combinedUnit = formData.unit_value ? `${formData.unit_value}${formData.unit_measure}` : null;
 
-      // Create optimistic item with temporary ID
-      const optimisticChemical = {
-        id: `temp-${Date.now()}`,
+      // Capture form data before resetting
+      const chemicalData = {
         name: formData.name,
         batch_number: formData.batch_number,
         brand: formData.brand || null,
@@ -90,11 +90,18 @@ const AddChemical = ({
         unit: combinedUnit,
         initial_quantity: parseInt(formData.initial_quantity) || 0,
         current_quantity: parseInt(formData.current_quantity) || parseInt(formData.initial_quantity) || 0,
+        low_stock_threshold: parseInt(formData.low_stock_threshold) || 0,
         expiration_date: formData.expiration_date || null,
         date_of_arrival: formData.date_of_arrival || null,
         safety_class: formData.safety_class,
         location: formData.location || null,
-        ghs_symbols: formData.ghs_symbols,
+        ghs_symbols: formData.ghs_symbols
+      };
+
+      // Create optimistic item with temporary ID
+      const optimisticChemical = {
+        id: `temp-${Date.now()}`,
+        ...chemicalData,
         created_at: new Date().toISOString()
       };
 
@@ -111,6 +118,7 @@ const AddChemical = ({
         unit_measure: 'mL',
         initial_quantity: '',
         current_quantity: '',
+        low_stock_threshold: '',
         expiration_date: '',
         date_of_arrival: '',
         safety_class: 'moderate-hazard',
@@ -125,57 +133,33 @@ const AddChemical = ({
         setCurrentView('chemicals');
       }
 
-      // Make API call in background
-      const newChemical = await createChemical({
-        name: formData.name,
-        batch_number: formData.batch_number,
-        brand: formData.brand || null,
-        physical_state: formData.physical_state,
-        unit: combinedUnit,
-        initial_quantity: parseInt(formData.initial_quantity) || 0,
-        current_quantity: parseInt(formData.current_quantity) || parseInt(formData.initial_quantity) || 0,
-        expiration_date: formData.expiration_date || null,
-        date_of_arrival: formData.date_of_arrival || null,
-        safety_class: formData.safety_class,
-        location: formData.location || null,
-        ghs_symbols: formData.ghs_symbols
-      });
+      // Make API call in background with captured data
+      const newChemical = await createChemical(chemicalData);
 
       console.log('✅ Chemical created successfully:', newChemical);
 
       // Replace optimistic item with real item from API
       if (newChemical && newChemical.id) {
         setChemicals(prev => {
-          // First try to replace by exact optimistic id
-          let replaced = false;
-          const mapped = prev.map(chem => {
-            if (chem.id === optimisticChemical.id) {
-              replaced = true;
-              return newChemical;
+          // Remove any temp items that match this chemical
+          const withoutTemp = prev.filter(chem => {
+            // Keep items that don't match
+            if (!chem.id || typeof chem.id !== 'string' || !chem.id.startsWith('temp-')) {
+              return true;
             }
-
-            // Fallback: some realtime events or API normalization may have
-            // already inserted the real item before the API response arrives.
-            // Attempt to match an optimistic item by unique fields (batch_number + name).
-            if (!replaced && typeof chem.id === 'string' && chem.id.startsWith('temp-') &&
-                chem.batch_number === newChemical.batch_number && chem.name === newChemical.name) {
-              replaced = true;
-              return newChemical;
-            }
-
-            return chem;
+            // Remove temp items that match the new chemical
+            return !(chem.batch_number === newChemical.batch_number && chem.name === newChemical.name);
           });
-
-          // If we didn't find an optimistic item to replace, ensure we don't
-          // accidentally duplicate the new item — add it only if it's not present.
-          if (!replaced) {
-            const exists = prev.some(c => c.id === newChemical.id || (c.batch_number === newChemical.batch_number && c.name === newChemical.name));
-            if (!exists) {
-              return [newChemical, ...prev];
-            }
+          
+          // Check if the real item already exists (from real-time)
+          const exists = withoutTemp.some(c => c.id === newChemical.id);
+          
+          // If it doesn't exist, add it
+          if (!exists) {
+            return [newChemical, ...withoutTemp];
           }
-
-          return mapped;
+          
+          return withoutTemp;
         });
       }
 
@@ -201,8 +185,11 @@ const AddChemical = ({
       console.error('❌ Failed to add chemical:', error);
       setError(error.message || 'Failed to add chemical. Please try again.');
       
-      // Remove optimistic item on error
-      setChemicals(prev => prev.filter(chem => !chem.id.startsWith('temp-')));
+      // Remove optimistic item on error only
+      setChemicals(prev => prev.filter(chem => 
+        !(chem.id && typeof chem.id === 'string' && chem.id.startsWith('temp-') && 
+          chem.batch_number === formData.batch_number && chem.name === formData.name)
+      ));
     } finally {
       setApiLoading(false);
     }
@@ -228,6 +215,15 @@ const AddChemical = ({
       physical_state: state,
       unit_measure: defaultUnit,
       unit_value: ''
+    }));
+  };
+
+  const handleLocationChange = (locationValue) => {
+    const selectedLocation = LOCATION_OPTIONS.find(opt => opt.value === locationValue);
+    setFormData(prev => ({
+      ...prev,
+      location: locationValue,
+      safety_class: selectedLocation ? selectedLocation.safetyClass : prev.safety_class
     }));
   };
 
@@ -369,6 +365,20 @@ const AddChemical = ({
                 disabled={apiLoading}
               />
             </div>
+
+            <div className="form-group">
+              <label className="form-label">Low Stock Threshold</label>
+              <input
+                type="number"
+                min="0"
+                max={formData.initial_quantity || undefined}
+                className="form-input"
+                value={formData.low_stock_threshold}
+                onChange={(e) => setFormData({...formData, low_stock_threshold: e.target.value})}
+                placeholder="e.g., 5"
+                disabled={apiLoading}
+              />
+            </div>
           </div>
 
           <div className="form-grid">
@@ -434,16 +444,16 @@ const AddChemical = ({
             <label className="form-label">Location</label>
             <div className="location-radio-group">
               {LOCATION_OPTIONS.map(option => (
-                <label key={option.value} className={`location-radio-label ${option.color}`}>
+                <label key={option.value} className={`location-radio-label location-${option.color}`}>
                   <input
                     type="radio"
                     name="location"
                     value={option.value}
                     checked={formData.location === option.value}
-                    onChange={(e) => setFormData({...formData, location: e.target.value})}
+                    onChange={(e) => handleLocationChange(e.target.value)}
                     disabled={apiLoading}
                   />
-                  {option.label}
+                  <span className="location-label-text">{option.label}</span>
                 </label>
               ))}
             </div>

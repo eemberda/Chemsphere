@@ -31,7 +31,9 @@ const ExpiredChemicals = ({ setSelectedItem, setCurrentView, userRole }) => {
       
       const timeout = setTimeout(() => {
         console.log('🕛 Daily expiration check triggered at midnight');
-        fetchChemicals(); // Refresh to catch newly expired items
+        if (fetchChemicals) {
+          fetchChemicals(); // Refresh to catch newly expired items
+        }
         checkMidnight(); // Schedule next check
       }, timeUntilMidnight);
       
@@ -41,7 +43,8 @@ const ExpiredChemicals = ({ setSelectedItem, setCurrentView, userRole }) => {
     const timeout = checkMidnight();
     
     return () => clearTimeout(timeout);
-  }, [fetchChemicals]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Run once on mount, timeout handles subsequent calls
 
   // Use `addAuditLog` from DatabaseContext (if available)
 

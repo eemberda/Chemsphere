@@ -373,14 +373,22 @@ export const deleteChemicalUsageLog = async (logId) => {
           .eq('id', usage.chemical_id)
           .single();
 
-        const { error: updateError } = await supabase
-          .from('chemicals')
-          .update({ 
-            current_quantity: chemical.current_quantity + usage.quantity
-          })
-          .eq('id', usage.chemical_id);
+        if (chemical) {
+          const currentQty = parseInt(chemical.current_quantity) || 0;
+          const usedQty = parseInt(usage.quantity) || 0;
+          const restoredQty = currentQty + usedQty;
+          
+          console.log(`Restoring quantity for chemical ${usage.chemical_id}: ${currentQty} + ${usedQty} = ${restoredQty}`);
 
-        if (updateError) throw updateError;
+          const { error: updateError } = await supabase
+            .from('chemicals')
+            .update({ 
+              current_quantity: restoredQty
+            })
+            .eq('id', usage.chemical_id);
+
+          if (updateError) throw updateError;
+        }
       }
     }
 

@@ -12,6 +12,7 @@ const LogUsageDetailView = ({ selectedLog, setCurrentView, userRole }) => {
   const [error, setError] = useState('');
   
   const { user: authUser } = useAuth();
+  const { setUsageLogs, addAuditLog } = useContext(DatabaseContext);
 
   // Initialize edit form with data validation
   React.useEffect(() => {
@@ -55,28 +56,90 @@ const LogUsageDetailView = ({ selectedLog, setCurrentView, userRole }) => {
         location: editForm.location || null,
       };
 
+      // Optimistically update UI
+      if (setUsageLogs) {
+        setUsageLogs(prev => prev.map(log => 
+          log.id === selectedLog.id ? { ...log, ...updateData } : log
+        ));
+      }
+      
+      // Exit edit mode immediately
+      setEditing(false);
+      
+      // Update in background
       await updateChemicalUsageLog(selectedLog.id, updateData);
 
-      setEditing(false);
+      // Add audit log
+      if (addAuditLog) {
+        addAuditLog({
+          type: 'usage_log',
+          action: 'update',
+          item_name: `Usage Log by ${selectedLog.user_name}`,
+          user_role: userRole,
+          user_name: authUser?.user_metadata?.name || 'System',
+          details: {
+            logId: selectedLog.id,
+            date: selectedLog.date
+          }
+        });
+      }
+
     } catch (error) {
       console.error('Error updating log:', error);
       setError('Failed to update log. Please try again.');
+      
+      // Revert optimistic update on error
+      if (setUsageLogs && selectedLog) {
+        setUsageLogs(prev => prev.map(log => 
+          log.id === selectedLog.id ? selectedLog : log
+        ));
+      }
     } finally {
       setLoading(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!selectedLog || !window.confirm('Are you sure you want to delete this log entry?')) return;
+    if (!selectedLog || !window.confirm('Are you sure you want to delete this log entry? This will restore the chemical quantities that were used.')) return;
 
     try {
       setLoading(true);
+      setError('');
+      
+      console.log('Deleting log entry:', selectedLog.id);
+      
+      // Optimistically remove from UI
+      if (setUsageLogs) {
+        setUsageLogs(prev => prev.filter(log => log.id !== selectedLog.id));
+      }
+      
+      // Navigate back immediately
+      setCurrentView('log-usage');
+      
+      // Delete in background
       await deleteChemicalUsageLog(selectedLog.id);
       
-      setCurrentView('log-usage');
+      // Add audit log
+      if (addAuditLog) {
+        addAuditLog({
+          type: 'usage_log',
+          action: 'delete',
+          item_name: `Usage Log by ${selectedLog.user_name}`,
+          user_role: userRole,
+          user_name: authUser?.user_metadata?.name || 'System',
+          details: {
+            logId: selectedLog.id,
+            date: selectedLog.date
+          }
+        });
+      }
+      
+      console.log('Log entry deleted successfully');
     } catch (error) {
       console.error('Error deleting log:', error);
       setError('Failed to delete log. Please try again.');
+      
+      // If there's an error, the real-time subscription will restore the correct state
     } finally {
       setLoading(false);
     }

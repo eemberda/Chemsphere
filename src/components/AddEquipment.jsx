@@ -11,7 +11,7 @@ const AddEquipment = ({
   isModal, 
   onClose 
 }) => {
-  const { equipment, setEquipment } = useContext(DatabaseContext);
+  const { equipment, setEquipment, addAuditLog } = useContext(DatabaseContext);
   const { user } = useAuth();
   const [formData, setFormData] = useState({
     name: '',
@@ -37,9 +37,8 @@ const AddEquipment = ({
     setLoading(true);
 
     try {
-      // Create optimistic item with temporary ID
-      const optimisticEquipment = {
-        id: `temp-${Date.now()}`,
+      // Capture form data before resetting
+      const equipmentData = {
         name: formData.name,
         model: formData.model || null,
         serial_id: formData.serial_id,
@@ -47,7 +46,13 @@ const AddEquipment = ({
         location: formData.location || null,
         purchase_date: formData.purchase_date || null,
         warranty_expiration: formData.warranty_expiration || null,
-        equipment_condition: formData.equipment_condition,
+        equipment_condition: formData.equipment_condition
+      };
+
+      // Create optimistic item with temporary ID
+      const optimisticEquipment = {
+        id: `temp-${Date.now()}`,
+        ...equipmentData,
         created_at: new Date().toISOString()
       };
 
@@ -73,51 +78,44 @@ const AddEquipment = ({
         setCurrentView('equipment');
       }
 
-      // Make API call in background
-      const newEquipment = await createEquipment({
-        name: formData.name,
-        model: formData.model || null,
-        serial_id: formData.serial_id,
-        status: formData.status,
-        location: formData.location || null,
-        purchase_date: formData.purchase_date || null,
-        warranty_expiration: formData.warranty_expiration || null,
-        equipment_condition: formData.equipment_condition
-      });
+      // Make API call in background with captured data
+      const newEquipment = await createEquipment(equipmentData);
 
       console.log('✅ Equipment created successfully:', newEquipment);
 
       // Replace optimistic item with real item from API
       if (newEquipment && newEquipment.id) {
         setEquipment(prev => {
-          // Try exact optimistic id replacement first
-          let replaced = false;
-          const mapped = prev.map(eq => {
-            if (eq.id === optimisticEquipment.id) {
-              replaced = true;
-              return newEquipment;
+          // Remove any temp items with matching serial_id and name
+          const withoutTemp = prev.filter(eq => {
+            if (!eq.id || typeof eq.id !== 'string' || !eq.id.startsWith('temp-')) {
+              return true;
             }
-
-            // Fallback: match by serial_id + name for cases where the
-            // real record was inserted (via realtime) before the API response
-            if (!replaced && typeof eq.id === 'string' && eq.id.startsWith('temp-') &&
-                eq.serial_id === newEquipment.serial_id && eq.name === newEquipment.name) {
-              replaced = true;
-              return newEquipment;
-            }
-
-            return eq;
+            return !(eq.serial_id === newEquipment.serial_id && eq.name === newEquipment.name);
           });
-
-          // If nothing was replaced, ensure we don't duplicate the new item
-          if (!replaced) {
-            const exists = prev.some(e => e.id === newEquipment.id || (e.serial_id === newEquipment.serial_id && e.name === newEquipment.name));
-            if (!exists) {
-              return [newEquipment, ...prev];
-            }
+          
+          // Check if real item already exists (from real-time subscription)
+          const exists = withoutTemp.some(e => e.id === newEquipment.id);
+          if (!exists) {
+            return [newEquipment, ...withoutTemp];
           }
+          return withoutTemp;
+        });
+      }
 
-          return mapped;
+      // Add audit log
+      if (addAuditLog) {
+        addAuditLog({
+          type: 'equipment',
+          action: 'add',
+          item_name: newEquipment.name,
+          user_role: userRole,
+          user_name: user?.user_metadata?.name || 'System',
+          details: {
+            serialId: newEquipment.serial_id,
+            model: newEquipment.model,
+            status: newEquipment.status,
+          }
         });
       }
 
@@ -127,8 +125,13 @@ const AddEquipment = ({
       console.error('❌ Failed to add equipment:', error);
       setError(error.message || 'Failed to add equipment. Please try again.');
       
-      // Remove optimistic item on error
-      setEquipment(prev => prev.filter(eq => !eq.id.startsWith('temp-')));
+      // Remove only the specific failed optimistic item
+      setEquipment(prev => prev.filter(eq => {
+        if (!eq.id || typeof eq.id !== 'string' || !eq.id.startsWith('temp-')) {
+          return true;
+        }
+        return !(eq.serial_id === formData.serial_id && eq.name === formData.name);
+      }));
     } finally {
       setLoading(false);
     }

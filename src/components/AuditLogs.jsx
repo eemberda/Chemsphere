@@ -21,12 +21,13 @@ const AuditLogs = ({ setCurrentView, userRole }) => {
 
   // Keep a small local loading state for manual refreshes
   useEffect(() => {
-    // Only fetch if context has no audit logs yet to avoid redundant reloads/flicker
+    // Only fetch once if context has no audit logs yet to avoid redundant reloads/flicker
     if (fetchAuditLogs && (!auditLogs || auditLogs.length === 0)) {
       setLoadingLocal(true);
       fetchAuditLogs().finally(() => setLoadingLocal(false));
     }
-  }, [fetchAuditLogs, auditLogs]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Run only once on mount
 
   // Get unique actions and users for filters
   const uniqueActions = [...new Set(auditLogs?.map(log => log.action).filter(Boolean))];

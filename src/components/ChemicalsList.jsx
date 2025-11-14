@@ -1,5 +1,6 @@
 // src/components/ChemicalsList.jsx
-import React, { useState, useContext } from 'react';
+import React, { useState, useContext, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Search, Plus, Download, Upload, ArrowUp, ArrowDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { safetyColors, ghsSymbols } from '../utils/data';
 import { filterChemicals, sortItems, exportToCSV, normalizeGhsSymbols, getChemicalSortOptions } from '../utils/helpers';
@@ -10,16 +11,39 @@ import { DatabaseContext } from '../contexts/DatabaseContext';
 
 const ChemicalsList = ({ setSelectedItem, setCurrentView, userRole, refreshData }) => {
   const { chemicals, addAuditLog, loading: contextLoading } = useContext(DatabaseContext);
+  const [searchParams, setSearchParams] = useSearchParams();
+  
   const [searchTerm, setSearchTerm] = useState('');
   const [filterClass, setFilterClass] = useState('all');
+  const [filterLocation, setFilterLocation] = useState('all');
   const [sortField, setSortField] = useState('name');
   const [sortDirection, setSortDirection] = useState('asc');
   const [autocompleteSuggestions, setAutocompleteSuggestions] = useState([]);
   const [showAutocomplete, setShowAutocomplete] = useState(false);
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(() => {
+    return searchParams.get('addChemical') === 'true';
+  });
   const [loading, setLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
+
+  // Sync modal state with URL
+  useEffect(() => {
+    const params = new URLSearchParams(searchParams);
+    if (showAddModal) {
+      params.set('addChemical', 'true');
+    } else {
+      params.delete('addChemical');
+    }
+    setSearchParams(params, { replace: true });
+  }, [showAddModal, searchParams, setSearchParams]);
+
+  // Initialize modal state from URL on mount
+  useEffect(() => {
+    const shouldShowModal = searchParams.get('addChemical') === 'true';
+    setShowAddModal(shouldShowModal);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Only on mount
 
   const isAdmin = userRole === 'admin';
   // Filter out expired chemicals from the main inventory
@@ -41,7 +65,7 @@ const ChemicalsList = ({ setSelectedItem, setCurrentView, userRole, refreshData 
   });
 
   // Filter and sort non-expired chemicals
-  const filteredChemicals = filterChemicals(nonExpiredChemicals, searchTerm, filterClass, sortField, sortDirection);
+  const filteredChemicals = filterChemicals(nonExpiredChemicals, searchTerm, filterClass, filterLocation, sortField, sortDirection);
   const sortedChemicals = sortItems(filteredChemicals, sortField, sortDirection);
 
   // Separate out-of-stock chemicals and sort them separately
@@ -340,6 +364,23 @@ const ChemicalsList = ({ setSelectedItem, setCurrentView, userRole, refreshData 
             <option value="corrosive">Corrosive</option>
             <option value="reactive">Reactive</option>
             <option value="flammable">Flammable</option>
+          </select>
+          
+          <select 
+            className="filter-select"
+            value={filterLocation}
+            onChange={(e) => {
+              setFilterLocation(e.target.value);
+              setCurrentPage(1);
+            }}
+            disabled={loading}
+          >
+            <option value="all">All Locations</option>
+            <option value="flammable">Flammable</option>
+            <option value="health-hazard">Health Hazard</option>
+            <option value="reactive">Reactive</option>
+            <option value="corrosive">Corrosive</option>
+            <option value="moderate-hazard">Moderate Hazard</option>
           </select>
           
           <select 

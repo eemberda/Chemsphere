@@ -72,6 +72,8 @@ const DetailView = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [usageLogs, setUsageLogs] = useState([]);
+  
+  const { addAuditLog, setChemicals, setEquipment } = useContext(DatabaseContext);
   const { user } = useAuth();
   
   const isAdmin = userRole === 'admin';
@@ -369,14 +371,24 @@ const DetailView = ({
 
       if (isChemical) {
         console.log('🧪 Updating chemical...');
+        
+        // Optimistically update UI
+        if (setChemicals) {
+          setChemicals(prev => prev.map(chem => 
+            chem.id === selectedItem.id ? { ...chem, ...cleanData } : chem
+          ));
+        }
+        
+        // Exit edit mode immediately
+        setEditing(false);
+        
+        // Update in background
         updatedItem = await apiUpdateChemical(selectedItem.id, cleanData);
         console.log('✅ Chemical update response:', updatedItem);
         
         if (!updatedItem?.id) {
           throw new Error('Failed to update chemical: Invalid response from server');
         }
-        
-        // Real-time subscription will handle the update
         
         auditData = {
           type: 'chemical',
@@ -388,14 +400,24 @@ const DetailView = ({
         };
       } else {
         console.log('🔧 Updating equipment...');
+        
+        // Optimistically update UI
+        if (setEquipment) {
+          setEquipment(prev => prev.map(eq => 
+            eq.id === selectedItem.id ? { ...eq, ...cleanData } : eq
+          ));
+        }
+        
+        // Exit edit mode immediately
+        setEditing(false);
+        
+        // Update in background
         updatedItem = await apiUpdateEquipment(selectedItem.id, cleanData);
         console.log('✅ Equipment update response:', updatedItem);
         
         if (!updatedItem) {
           throw new Error('Failed to update equipment: Empty response from server');
         }
-        
-        // Real-time subscription will handle the update
         
         auditData = {
           type: 'equipment',
@@ -412,7 +434,11 @@ const DetailView = ({
         };
       }
 
-      setEditing(false);
+      // Add audit log
+      if (addAuditLog && auditData) {
+        addAuditLog(auditData);
+      }
+
       console.log('🎉 Update successful!');
     } catch (error) {
       console.error('❌ Failed to update:', error);
@@ -434,8 +460,17 @@ const DetailView = ({
       let auditData;
 
       if (isChemical) {
+        // Optimistically remove from UI
+        if (setChemicals) {
+          setChemicals(prev => prev.filter(chem => chem.id !== selectedItem.id));
+        }
+        
+        // Navigate back immediately
+        setCurrentView('chemicals');
+        
+        // Delete in background
         await apiDeleteChemical(selectedItem.id);
-        // Real-time subscription will handle navigation
+        
         auditData = {
           type: 'chemical',
           action: 'delete',
@@ -445,8 +480,17 @@ const DetailView = ({
           details: { batchNumber: selectedItem.batch_number }
         };
       } else {
+        // Optimistically remove from UI
+        if (setEquipment) {
+          setEquipment(prev => prev.filter(eq => eq.id !== selectedItem.id));
+        }
+        
+        // Navigate back immediately
+        setCurrentView('equipment');
+        
+        // Delete in background
         await apiDeleteEquipment(selectedItem.id);
-        // Real-time subscription will handle navigation
+        
         auditData = {
           type: 'equipment',
           action: 'delete',
@@ -457,9 +501,19 @@ const DetailView = ({
         };
       }
 
+      // Add audit log
+      if (addAuditLog && auditData) {
+        addAuditLog(auditData);
+      }
+
+      console.log('✅ Item deleted successfully');
+
     } catch (error) {
       console.error('Failed to delete:', error);
       setError('Failed to delete item. Please try again.');
+      
+      // If deletion fails, real-time subscription will restore correct state
+    } finally {
       setLoading(false);
     }
   };

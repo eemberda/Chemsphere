@@ -42,8 +42,7 @@ const getInitialFormData = () => ({
   time: new Date().toTimeString().slice(0, 5),
   chemicals: [],
   equipment_ids: [],
-  notes: '',
-  location: ''
+  notes: ''
 });
 
 const AddLogEntry = ({ 
@@ -58,7 +57,7 @@ const AddLogEntry = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const { user: authUser } = useAuth();
-  const { setUsageLogs } = useContext(DatabaseContext);
+  const { setUsageLogs, addAuditLog } = useContext(DatabaseContext);
 
   // Initialize user name
   useEffect(() => {
@@ -129,7 +128,10 @@ const AddLogEntry = ({
     setFormData(prev => ({
       ...prev,
       chemicals: prev.chemicals.map((chem, i) => 
-        i === index ? { ...chem, [field]: value } : chem
+        i === index ? { 
+          ...chem, 
+          [field]: field === 'quantity' ? parseInt(value) || 0 : value 
+        } : chem
       )
     }));
   };
@@ -212,7 +214,6 @@ const AddLogEntry = ({
       user_name: formData.userName,
       date: dateTime.toISOString(),
       notes: formData.notes || null,
-      location: formData.location || null,
       equipment_ids: formData.equipment_ids,
       chemical_usages: formData.chemicals.map(chemUsage => ({
         chemical_id: chemUsage.chemical_id,
@@ -245,11 +246,11 @@ const AddLogEntry = ({
         chemicals: formData.chemicals,
         equipment: equipment.filter(eq => formData.equipment_ids.includes(eq.id)),
         notes: formData.notes,
-        location: formData.location,
         created_at: new Date().toISOString()
       };
 
       // Close modal/form immediately (don't wait for all API calls)
+      setLoading(false);
       onSave(optimisticLog);
 
       // Execute all operations in background (don't await)
@@ -260,7 +261,10 @@ const AddLogEntry = ({
           const updatePromises = formData.chemicals.map(async (chemUsage) => {
             const originalChemical = chemicals.find(c => c.id === chemUsage.chemical_id);
             if (originalChemical) {
-              const newQuantity = originalChemical.current_quantity - chemUsage.quantity;
+              const quantityUsed = parseInt(chemUsage.quantity) || 0;
+              const currentQty = parseInt(originalChemical.current_quantity) || 0;
+              const newQuantity = Math.max(0, currentQty - quantityUsed);
+              console.log(`Updating ${originalChemical.name}: ${currentQty} - ${quantityUsed} = ${newQuantity}`);
               return await updateChemicalQuantity(chemUsage.chemical_id, newQuantity);
             }
           });
@@ -305,6 +309,22 @@ const AddLogEntry = ({
             }
           } catch (err) {
             console.error('Error integrating created log into context:', err);
+          }
+
+          // Add audit log
+          if (addAuditLog && createdLog) {
+            addAuditLog({
+              type: 'usage_log',
+              action: 'add',
+              item_name: `Usage Log by ${formData.userName}`,
+              user_role: userRole,
+              user_name: formData.userName,
+              details: {
+                chemicalsUsed: formData.chemicals.length,
+                equipmentUsed: formData.equipment_ids.length,
+                date: formData.date
+              }
+            });
           }
 
           console.log('🎉 Log entry created successfully!');
@@ -491,16 +511,6 @@ const BasicInfoSection = ({ formData, onInputChange, loading }) => (
         onChange={onInputChange}
         type="time"
         required
-        disabled={loading}
-      />
-      <FormField
-        label="Location"
-        icon={MapPin}
-        name="location"
-        value={formData.location}
-        onChange={onInputChange}
-        type="text"
-        placeholder="Where was this work done?"
         disabled={loading}
       />
     </div>

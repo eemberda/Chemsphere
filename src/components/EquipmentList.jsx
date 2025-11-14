@@ -1,5 +1,6 @@
 // src/components/EquipmentList.jsx
-import React, { useState, useContext } from 'react';
+import React, { useState, useContext, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Search, Plus, Download, Upload, ArrowUp, ArrowDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { statusColors } from '../utils/data';
 import { filterEquipment, sortItems, exportToCSV, getEquipmentSortOptions } from '../utils/helpers';
@@ -10,17 +11,39 @@ import { DatabaseContext } from '../contexts/DatabaseContext';
 
 const EquipmentList = ({ setSelectedItem, setCurrentView, userRole }) => {
   const { equipment, loading: contextLoading } = useContext(DatabaseContext);
+  const [searchParams, setSearchParams] = useSearchParams();
+  
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortField, setSortField] = useState('name');
   const [sortDirection, setSortDirection] = useState('asc');
   const [autocompleteSuggestions, setAutocompleteSuggestions] = useState([]);
   const [showAutocomplete, setShowAutocomplete] = useState(false);
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(() => {
+    return searchParams.get('addEquipment') === 'true';
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
+
+  // Sync modal state with URL
+  useEffect(() => {
+    const params = new URLSearchParams(searchParams);
+    if (showAddModal) {
+      params.set('addEquipment', 'true');
+    } else {
+      params.delete('addEquipment');
+    }
+    setSearchParams(params, { replace: true });
+  }, [showAddModal, searchParams, setSearchParams]);
+
+  // Initialize modal state from URL on mount
+  useEffect(() => {
+    const shouldShowModal = searchParams.get('addEquipment') === 'true';
+    setShowAddModal(shouldShowModal);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Only on mount
 
   const isAdmin = userRole === 'admin';
 

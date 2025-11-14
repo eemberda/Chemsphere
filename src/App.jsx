@@ -1,6 +1,6 @@
 // App.jsx - Fixed version
 import React, { useState, useEffect, useContext } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
 import { Plus, Menu, X } from 'lucide-react';
 import Login from './components/Login';
@@ -20,7 +20,6 @@ import UserManagement from './components/UserManagement';
 import RouteGuard from './components/RouteGuard';
 import Unauthorized from './pages/Unauthorized';
 import VerificationPending from './components/VerificationPending';
-import { supabase } from './lib/supabase/supabaseClient';
 import OpenedChemicals from './components/OpenedChemicals';
 
 // AuthCallback component for handling OAuth redirects
@@ -51,13 +50,14 @@ function AuthCallback() {
 
 // Protected Route wrapper that waits for auth to be ready
 function ProtectedRoute({ children }) {
-  const { user, loading, isLockedOut } = useAuth();
+  const { user, loading, userVerified, userActive } = useAuth();
   const location = useLocation();
 
   console.log('🛡️ ProtectedRoute check:', { 
     user: user?.email, 
     loading, 
-    isLockedOut,
+    userVerified,
+    userActive,
     path: location.pathname 
   });
 
@@ -78,9 +78,9 @@ function ProtectedRoute({ children }) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // User is locked out - show verification pending
-  if (isLockedOut) {
-    console.log('🔒 User locked out');
+  // User is not verified or not active - show verification pending
+  if (!userVerified || !userActive) {
+    console.log('🔒 User not verified or not active:', { userVerified, userActive });
     return <VerificationPending />;
   }
 
@@ -91,9 +91,16 @@ function ProtectedRoute({ children }) {
 
 // Main Dashboard Component
 function DashboardContent() {
-  const [activeSection, setActiveSection] = useState('dashboard');
+  const [searchParams, setSearchParams] = useSearchParams();
+  
+  // Initialize state from URL params
+  const [activeSection, setActiveSection] = useState(() => {
+    return searchParams.get('section') || 'dashboard';
+  });
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [currentView, setCurrentView] = useState('dashboard');
+  const [currentView, setCurrentView] = useState(() => {
+    return searchParams.get('view') || 'dashboard';
+  });
   const [selectedItem, setSelectedItem] = useState(null);
   const [selectedLog, setSelectedLog] = useState(null); // Add state for selected log
   const { user, userRole } = useAuth();
@@ -101,11 +108,36 @@ function DashboardContent() {
   const { 
     chemicals, 
     equipment, 
-    setChemicals, 
-    setEquipment, 
-    fetchChemicals,
-    fetchEquipment
+    setEquipment
   } = useContext(DatabaseContext);
+
+  // Initialize view from URL on mount only
+  useEffect(() => {
+    const urlView = searchParams.get('view');
+    const urlSection = searchParams.get('section');
+    
+    if (urlView && urlView !== currentView) {
+      setCurrentView(urlView);
+    }
+    if (urlSection && urlSection !== activeSection) {
+      setActiveSection(urlSection);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Only run on mount
+
+  // Update URL when state changes (but not from URL changes)
+  useEffect(() => {
+    const urlView = searchParams.get('view');
+    const urlSection = searchParams.get('section');
+    
+    // Only update if values actually changed
+    if (urlView !== currentView || urlSection !== activeSection) {
+      const params = new URLSearchParams(searchParams);
+      params.set('view', currentView);
+      params.set('section', activeSection);
+      setSearchParams(params, { replace: true });
+    }
+  }, [currentView, activeSection]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const sectionToViewMap = {
@@ -125,34 +157,10 @@ function DashboardContent() {
     }
   }, [activeSection]);
 
-  useEffect(() => {
-    if (fetchChemicals) fetchChemicals();
-    if (fetchEquipment) fetchEquipment();
-  }, [fetchChemicals, fetchEquipment]);
-
-  const [previousView, setPreviousView] = useState('chemicals'); 
-  
-  const handleViewDetail = (item, fromSection) => {
-    setPreviousView(fromSection);
-    setSelectedItem(item);
-    setCurrentView('detail');
-  };
-
   // Add function to handle log detail view
-  const handleViewLogDetail = (log, fromView = 'log-usage') => {
+  const handleViewLogDetail = (log) => {
     setSelectedLog(log);
-    setPreviousView(fromView);
     setCurrentView('log-detail');
-  };
-
-  const handleBack = () => {
-    setCurrentView(previousView);
-    setSelectedItem(null);
-    setSelectedLog(null); // Clear selected log when going back
-  };
-
-  const updateChemicals = (updatedChemicals) => {
-    setChemicals(updatedChemicals);
   };
 
   const updateEquipmentList = (updatedEquipment) => {
@@ -160,7 +168,6 @@ function DashboardContent() {
   };
 
   const handleSetCurrentView = (view) => {
-    setPreviousView(currentView);
     setCurrentView(view);
     const viewToSectionMap = {
       'dashboard': 'dashboard',
@@ -179,10 +186,7 @@ function DashboardContent() {
     }
   };
 
-  const handleSetSelectedItem = (item, fromView = null) => {
-    if (fromView) {
-      setPreviousView(fromView);
-    }
+  const handleSetSelectedItem = (item) => {
     setSelectedItem(item);
     handleSetCurrentView('detail');
   };

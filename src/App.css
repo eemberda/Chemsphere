@@ -3294,6 +3294,140 @@ body {
   }
 }
 
+/* Location Radio Buttons */
+.location-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.location-radio-label {
+  display: flex;
+  align-items: center;
+  padding: 14px 18px;
+  border: 2px solid #e0e0e0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+  position: relative;
+  font-size: 15px;
+  font-weight: 500;
+  user-select: none;
+}
+
+.location-radio-label:hover {
+  border-color: #1e88e5;
+  transform: translateX(4px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.location-radio-label input[type="radio"] {
+  margin-right: 12px;
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  accent-color: #1e88e5;
+}
+
+.location-radio-label input[type="radio"]:checked + .location-label-text {
+  font-weight: 600;
+}
+
+.location-label-text {
+  flex: 1;
+}
+
+/* Location color variants */
+.location-radio-label.location-red {
+  background: linear-gradient(to right, rgba(244, 67, 54, 0.1), white);
+  border-left: 4px solid #f44336;
+}
+
+.location-radio-label.location-red input[type="radio"]:checked {
+  accent-color: #f44336;
+}
+
+.location-radio-label.location-red:hover {
+  background: linear-gradient(to right, rgba(244, 67, 54, 0.15), white);
+  border-color: #f44336;
+}
+
+.location-radio-label.location-blue {
+  background: linear-gradient(to right, rgba(33, 150, 243, 0.1), white);
+  border-left: 4px solid #2196f3;
+}
+
+.location-radio-label.location-blue input[type="radio"]:checked {
+  accent-color: #2196f3;
+}
+
+.location-radio-label.location-blue:hover {
+  background: linear-gradient(to right, rgba(33, 150, 243, 0.15), white);
+  border-color: #2196f3;
+}
+
+.location-radio-label.location-yellow {
+  background: linear-gradient(to right, rgba(255, 235, 59, 0.2), white);
+  border-left: 4px solid #fbc02d;
+}
+
+.location-radio-label.location-yellow input[type="radio"]:checked {
+  accent-color: #f9a825;
+}
+
+.location-radio-label.location-yellow:hover {
+  background: linear-gradient(to right, rgba(255, 235, 59, 0.3), white);
+  border-color: #fbc02d;
+}
+
+.location-radio-label.location-white {
+  background: linear-gradient(to right, rgba(158, 158, 158, 0.1), white);
+  border-left: 4px solid #757575;
+}
+
+.location-radio-label.location-white input[type="radio"]:checked {
+  accent-color: #757575;
+}
+
+.location-radio-label.location-white:hover {
+  background: linear-gradient(to right, rgba(158, 158, 158, 0.15), white);
+  border-color: #757575;
+}
+
+.location-radio-label.location-gray {
+  background: linear-gradient(to right, rgba(158, 158, 158, 0.1), white);
+  border-left: 4px solid #9e9e9e;
+}
+
+.location-radio-label.location-gray input[type="radio"]:checked {
+  accent-color: #9e9e9e;
+}
+
+.location-radio-label.location-gray:hover {
+  background: linear-gradient(to right, rgba(158, 158, 158, 0.15), white);
+  border-color: #9e9e9e;
+}
+
+/* Responsive adjustments for location radio buttons */
+@media (max-width: 768px) {
+  .location-radio-group {
+    gap: 10px;
+  }
+  
+  .location-radio-label {
+    padding: 12px 16px;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 480px) {
+  .location-radio-label {
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+}
+
 /* Audit Log Container with new filter layout */
 .audit-log-container {
   padding: 20px 30px;

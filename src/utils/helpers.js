@@ -8,16 +8,18 @@ export const formatDate = (dateString) => {
 
 
 // Filter chemicals by search term (FIXED for backend compatibility)
-export const filterChemicals = (chemicals, searchTerm, filterClass, sortBy = 'name', sortOrder = 'asc') => {
+export const filterChemicals = (chemicals, searchTerm, filterClass, locationFilter = 'all', sortBy = 'name', sortOrder = 'asc') => {
   let filtered = chemicals.filter(chem => {
     // Handle undefined or null values safely
     const name = chem.name || '';
     const batchNumber = chem.batch_number || '';
+    const location = (chem.location || '').toString();
     
     const matchesSearch = name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          batchNumber.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesFilter = filterClass === 'all' || chem.safety_class === filterClass;
-    return matchesSearch && matchesFilter;
+    const matchesLocation = locationFilter === 'all' || location === locationFilter;
+    return matchesSearch && matchesFilter && matchesLocation;
   });
 
   // Apply sorting

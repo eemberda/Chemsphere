@@ -8,7 +8,7 @@ import Modal from './Modal';
 import { importEquipment } from '../services/api';
 import { DatabaseContext } from '../contexts/DatabaseContext';
 
-const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog }) => {
+const EquipmentList = ({ setSelectedItem, setCurrentView, userRole }) => {
   const { equipment, loading: contextLoading } = useContext(DatabaseContext);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -65,14 +65,6 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
   // Handle export
   const handleExport = () => {
     exportToCSV(equipment, 'equipment_inventory');
-    addAuditLog({
-      type: 'equipment',
-      action: 'export',
-      itemName: 'All Equipment',
-      user: userRole,
-      timestamp: new Date().toISOString(),
-      details: { count: equipment.length }
-    });
   };
 
   // Handle import
@@ -86,15 +78,6 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
 
       const importedData = await importEquipment(file);
 
-      addAuditLog({
-        type: 'equipment',
-        action: 'import',
-        itemName: `${importedData.length} items`,
-        user: userRole,
-        timestamp: new Date().toISOString(),
-        details: { count: importedData.length }
-      });
-
       // Clear file input
       e.target.value = '';
     } catch (error) {
@@ -107,14 +90,6 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
 
   // Handle adding new equipment
   const handleAddEquipment = (newEquipment) => {
-    addAuditLog({
-      type: 'equipment',
-      action: 'add',
-      itemName: newEquipment.name,
-      user: userRole,
-      timestamp: new Date().toISOString(),
-      details: { serialId: newEquipment.serial_id }
-    });
     setShowAddModal(false);
   };
 
@@ -248,7 +223,6 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole, addAuditLog 
           setCurrentView={setCurrentView}
           equipment={equipment}
           updateEquipment={handleAddEquipment}
-          addAuditLog={addAuditLog}
           userRole={userRole}
           isModal={true}
           onClose={() => setShowAddModal(false)}

@@ -159,16 +159,6 @@ function DashboardContent() {
     setEquipment(updatedEquipment);
   };
 
-  const addAuditLog = (log) => {
-    console.log('Audit Log:', log);
-  };
-
-  const refreshData = async () => {
-    console.log('Refreshing data...');
-    if (fetchChemicals) await fetchChemicals();
-    if (fetchEquipment) await fetchEquipment();
-  };
-
   const handleSetCurrentView = (view) => {
     setPreviousView(currentView);
     setCurrentView(view);
@@ -203,7 +193,6 @@ function DashboardContent() {
         return (
           <Dashboard 
             userRole={userRole}
-            refreshData={refreshData}
           />
         );
 
@@ -213,7 +202,6 @@ function DashboardContent() {
             setSelectedItem={(item) => handleSetSelectedItem(item, 'chemicals')}
             setCurrentView={handleSetCurrentView}
             userRole={userRole}
-            refreshData={refreshData}
           />
         );
 
@@ -225,7 +213,6 @@ function DashboardContent() {
             setCurrentView={handleSetCurrentView}
             userRole={userRole}
             updateEquipment={updateEquipmentList}
-            addAuditLog={addAuditLog}
           />
         );
 
@@ -237,22 +224,14 @@ function DashboardContent() {
             userRole={userRole}
             chemicals={chemicals}
             equipment={equipment}
-            updateChemicals={updateChemicals}
-            updateEquipment={updateEquipmentList}
-            addAuditLog={addAuditLog}
-            refreshData={refreshData}
           />
         );
 
       case 'log-usage':
         return (
           <LogChemicalUsage
-            chemicals={chemicals}
             setCurrentView={handleSetCurrentView}
-            addAuditLog={addAuditLog}
             userRole={userRole}
-            currentUser={{ name: 'Current User' }}
-            refreshData={refreshData}
             onViewLogDetail={handleViewLogDetail} // Pass the handler
           />
         );
@@ -263,7 +242,6 @@ function DashboardContent() {
             selectedLog={selectedLog}
             setCurrentView={handleSetCurrentView}
             userRole={userRole}
-            refreshData={refreshData}
           />
         );
 
@@ -281,9 +259,6 @@ function DashboardContent() {
             setSelectedItem={(item) => handleSetSelectedItem(item, 'expired-chemicals')}
             setCurrentView={setCurrentView}
             userRole={userRole}
-            updateChemicals={setChemicals}
-            addAuditLog={addAuditLog}
-            refreshData={refreshData}
           />
         );
 
@@ -292,9 +267,6 @@ function DashboardContent() {
             <OpenedChemicals 
               setCurrentView={handleSetCurrentView}
               userRole={userRole}
-              refreshData={refreshData}
-              addAuditLog={addAuditLog}
-              onViewLogDetail={handleViewLogDetail}
             />
           );
 

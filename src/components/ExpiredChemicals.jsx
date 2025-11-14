@@ -15,7 +15,7 @@ const ExpiredChemicals = ({ setSelectedItem, setCurrentView, userRole }) => {
   const [sortDirection, setSortDirection] = useState('asc');
   const [importLoading, setImportLoading] = useState(false);
 
-  const { chemicals, loading, addAuditLog, fetchChemicals } = useContext(DatabaseContext);
+  const { chemicals, loading, fetchChemicals } = useContext(DatabaseContext);
 
   // DatabaseContext provides chemicals and realtime updates (debounced)
 
@@ -75,15 +75,6 @@ const ExpiredChemicals = ({ setSelectedItem, setCurrentView, userRole }) => {
   const handleExportCSV = () => {
     try {
       exportToCSV(expiredChemicals, 'expired-chemicals');
-      
-      addAuditLog({
-        type: 'chemical',
-        action: 'export',
-        itemName: 'Expired Chemicals',
-        user: userRole || 'user',
-        timestamp: new Date().toISOString(),
-        details: { count: expiredChemicals.length }
-      });
     } catch (err) {
       setError('Failed to export data');
       console.error(err);
@@ -99,15 +90,6 @@ const ExpiredChemicals = ({ setSelectedItem, setCurrentView, userRole }) => {
         
         // Refresh data after import
         await fetchChemicals();
-        
-        addAuditLog({
-          type: 'chemical',
-          action: 'import',
-          itemName: `${result.imported} items`,
-          user: userRole || 'user',
-          timestamp: new Date().toISOString(),
-          details: { count: result.imported }
-        });
       } catch (error) {
         console.error('Import failed:', error);
         alert('Failed to import chemicals');

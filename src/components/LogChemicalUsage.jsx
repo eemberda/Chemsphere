@@ -3,92 +3,30 @@ import React, { useState, useEffect, useContext } from 'react';
 import { Search, Plus, Download, Upload, ArrowUp, ArrowDown, Calendar, User, FlaskConical, Microscope, MapPin } from 'lucide-react';
 import { DatabaseContext } from '../contexts/DatabaseContext';
 import { useAuth } from '../contexts/AuthContext';
-import { getChemicalUsageLogs } from '../services/usageLogService';
 import AddLogEntry from './AddLogEntry';
 import Modal from './Modal';
 import { exportToCSV } from '../utils/helpers';
 
-const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, onViewLogDetail }) => {
-  const { chemicals, equipment, setUsageLogs } = useContext(DatabaseContext);
+const LogChemicalUsage = ({ setCurrentView, userRole, onViewLogDetail }) => {
+  const { chemicals, equipment, usageLogs, addUsageLog: addUsageLogToDb, loading: contextLoading } = useContext(DatabaseContext);
   const { user: authUser } = useAuth();
   
   // State
-  const [logs, setLogs] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [dateFilter, setDateFilter] = useState('all');
   const [sortDirection, setSortDirection] = useState('desc');
-  const [loading, setLoading] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [autocompleteSuggestions, setAutocompleteSuggestions] = useState([]);
   const [showAutocomplete, setShowAutocomplete] = useState(false);
 
-  // Fetch all logs
-  const fetchAllLogs = async () => {
-    try {
-      setLoading(true);
-      const allLogs = await getChemicalUsageLogs();
-      
-      const formattedLogs = allLogs.map(log => ({
-        id: log.id,
-        type: 'usage_log',
-        user_id: log.user_id,
-        user_name: log.user_name,
-        userName: log.user_name || 'Unknown User',
-        date: log.date,
-        notes: log.notes,
-        location: log.location,
-        created_at: log.created_at,
-        updated_at: log.updated_at,
-        equipment: log.equipment || [],
-        chemicals: log.chemicals || []
-      })).sort((a, b) => new Date(b.date) - new Date(a.date));
-      
-      setLogs(formattedLogs);
-    } catch (error) {
-      console.error('Error fetching usage logs:', error);
-      alert('Failed to fetch usage logs');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Initial fetch only if we don't already have logs locally
-  useEffect(() => {
-  // Try to restore cached logs from sessionStorage to avoid loader flicker
-  try {
-    const cached = sessionStorage.getItem('cachedUsageLogs');
-    if (cached) {
-      const parsed = JSON.parse(cached);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        setLogs(parsed);
-      }
-    }
-  } catch {
-    // ignore parse errors
-  }
-
-  // Fetch logs from database once
-  fetchAllLogs().then((fetched) => {
-    try {
-      if (fetched && Array.isArray(fetched)) {
-        sessionStorage.setItem('cachedUsageLogs', JSON.stringify(fetched));
-      }
-    } catch {
-      // ignore storage errors
-    }
-  });
-}, []); // <-- empty dependency array
-
-
-  // Filter and sort logs
-  const filteredLogs = logs.filter(log => {
+  // Filter and sort logs from context
+  const filteredLogs = (usageLogs || []).filter(log => {
     const matchesSearch = searchTerm === '' || 
-      log.userName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (log.userName || log.user_name)?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       log.notes?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       log.location?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       log.chemicals?.some(chem => 
-        chem.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        chem.chemical_name?.toLowerCase().includes(searchTerm.toLowerCase())
+        (chem.name || chem.chemical_name)?.toLowerCase().includes(searchTerm.toLowerCase())
       ) ||
       log.equipment?.some(eq => 
         eq.name?.toLowerCase().includes(searchTerm.toLowerCase())
@@ -121,11 +59,10 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
     setSearchTerm(value);
     
     if (value.length > 2) {
-      const suggestions = logs.filter(log => 
-        log.userName?.toLowerCase().includes(value.toLowerCase()) ||
+      const suggestions = (usageLogs || []).filter(log => 
+        (log.userName || log.user_name)?.toLowerCase().includes(value.toLowerCase()) ||
         log.chemicals?.some(chem => 
-          chem.name?.toLowerCase().includes(value.toLowerCase()) ||
-          chem.chemical_name?.toLowerCase().includes(value.toLowerCase())
+          (chem.name || chem.chemical_name)?.toLowerCase().includes(value.toLowerCase())
         )
       ).slice(0, 5);
       
@@ -137,7 +74,7 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
   };
 
   const selectAutocomplete = (log) => {
-    setSearchTerm(log.userName || '');
+    setSearchTerm(log.userName || log.user_name || '');
     setAutocompleteSuggestions([]);
     setShowAutocomplete(false);
   };
@@ -146,7 +83,7 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
   const handleExport = () => {
     const exportData = sortedLogs.map(log => ({
       'Log ID': log.id,
-      'User': log.userName,
+      'User': log.userName || log.user_name,
       'Date': new Date(log.date).toLocaleDateString(),
       'Time': new Date(log.date).toLocaleTimeString(),
       'Location': log.location || '',
@@ -159,44 +96,14 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
     }));
     
     exportToCSV(exportData, 'chemical_usage_logs');
-    addAuditLog({
-      type: 'usage_log',
-      action: 'export',
-      itemName: 'Usage Logs',
-      user: userRole,
-      timestamp: new Date().toISOString(),
-      details: { count: sortedLogs.length }
-    });
   };
 
   // Handle adding new log
   const handleAddLog = async (newLog) => {
     try {
-      // Insert optimistic log into local state so UI updates immediately
-      setLogs(prev => [newLog, ...prev]);
-
-      // Also add to context usageLogs if available so other views see it
-      if (setUsageLogs) {
-        setUsageLogs(prev => [newLog, ...prev]);
-      }
-
-      // Real-time subscription or background refresh will correct/replace it
-      if (refreshData) {
-        await refreshData();
-      }
-
-      addAuditLog({
-        type: 'usage_log',
-        action: 'add',
-        itemName: 'Usage Log',
-        user: userRole,
-        timestamp: new Date().toISOString(),
-        details: {
-          user: newLog.user_name,
-          chemicals: newLog.chemicals?.length || 0,
-          equipment: newLog.equipment?.length || 0
-        }
-      });
+      // The addUsageLogToDb function from the context will handle the database insertion.
+      // The real-time subscription in the context will then automatically update the usageLogs state.
+      await addUsageLogToDb(newLog);
 
       setShowAddModal(false);
     } catch (error) {
@@ -245,7 +152,7 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
       >
         {/* Left side - Main content */}
         <div className="usage-log-content">
-          <h3 className="usage-log-user">Log by: {log.userName}</h3>
+          <h3 className="usage-log-user">Log by: {log.userName || log.user_name}</h3>
           
           {/* Location */}
           {log.location && (
@@ -300,16 +207,16 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
         <div>
           <h1 className="list-title">Usage Logs</h1>
           <p className="text-sm text-gray-600 mt-1">
-            Total Log Entries: {logs.length}
+            Total Log Entries: {(usageLogs || []).length}
           </p>
         </div>
         <button 
           onClick={() => setShowAddModal(true)}
           className="add-button"
-          disabled={loading}
+          disabled={contextLoading}
         >
           <Plus className="add-button-icon" />
-          {loading ? 'Loading...' : 'Add Log Entry'}
+          {contextLoading ? 'Loading...' : 'Add Log Entry'}
         </button>
       </div>
 
@@ -324,9 +231,6 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
           chemicals={chemicals}
           equipment={equipment}
           userRole={userRole}
-          currentUser={authUser}
-          addAuditLog={addAuditLog}
-          refreshData={refreshData}
         />
       </Modal>
 
@@ -344,7 +248,7 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
                 onChange={handleSearchChange}
                 onFocus={() => searchTerm.length > 2 && setShowAutocomplete(true)}
                 onBlur={() => setTimeout(() => setShowAutocomplete(false), 200)}
-                disabled={loading}
+                disabled={contextLoading}
               />
             </div>
             {showAutocomplete && autocompleteSuggestions.length > 0 && (
@@ -355,7 +259,7 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
                     className="autocomplete-item"
                     onClick={() => selectAutocomplete(log)}
                   >
-                    {log.userName} - {formatDateTime(log.date).date}
+                    {log.userName || log.user_name} - {formatDateTime(log.date).date}
                     {log.location && ` - ${log.location}`}
                   </div>
                 ))}
@@ -370,7 +274,7 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
             className="filter-select"
             value={dateFilter}
             onChange={(e) => setDateFilter(e.target.value)}
-            disabled={loading}
+            disabled={contextLoading}
           >
             <option value="all">All Dates</option>
             <option value="today">Today</option>
@@ -381,7 +285,7 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
           <button 
             className="sort-direction-button"
             onClick={() => setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc')}
-            disabled={loading}
+            disabled={contextLoading}
           >
             {sortDirection === 'asc' ? (
               <>
@@ -397,7 +301,7 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
           </button>
           
           <div className="import-export-buttons">
-            <label htmlFor="import-logs" className={`import-button ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}>
+            <label htmlFor="import-logs" className={`import-button ${contextLoading ? 'opacity-50 cursor-not-allowed' : ''}`}>
               <Upload className="import-export-icon" />
               <span>Import</span>
               <input
@@ -405,13 +309,13 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
                 type="file"
                 accept=".csv"
                 style={{ display: 'none' }}
-                disabled={loading}
+                disabled={contextLoading}
               />
             </label>
             <button 
               className="export-button" 
               onClick={handleExport} 
-              disabled={loading}
+              disabled={contextLoading}
             >
               <Download className="import-export-icon" />
               <span>Export</span>
@@ -421,15 +325,15 @@ const LogChemicalUsage = ({ setCurrentView, addAuditLog, userRole, refreshData, 
 
         {/* Logs List */}
         <div className="equipment-list">
-          {loading && logs.length === 0 ? (
+          {contextLoading && (usageLogs || []).length === 0 ? (
             <p className="no-data">Loading usage logs...</p>
           ) : (
             sortedLogs.map(renderLogCard)
           )}
           
-          {!loading && sortedLogs.length === 0 && (
+          {!contextLoading && sortedLogs.length === 0 && (
             <p className="no-data">
-              {logs.length === 0 ? 'No usage logs found' : 'No logs match your search'}
+              {(usageLogs || []).length === 0 ? 'No usage logs found' : 'No logs match your search'}
             </p>
           )}
         </div>

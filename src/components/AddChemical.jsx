@@ -5,6 +5,14 @@ import { createChemical } from '../services/api';
 import { DatabaseContext } from '../contexts/DatabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 
+const LOCATION_OPTIONS = [
+  { value: 'flammable', label: 'Red: Flammable', color: 'red' },
+  { value: 'health-hazard', label: 'Blue: Health Hazard', color: 'blue' },
+  { value: 'reactive', label: 'Yellow: Reactive', color: 'yellow' },
+  { value: 'corrosive', label: 'White: Corrosive', color: 'white' },
+  { value: 'moderate-hazard', label: 'Gray: Moderate Hazard', color: 'gray' },
+];
+
 const AddChemical = ({ 
   setCurrentView, 
   userRole, 
@@ -26,7 +34,7 @@ const AddChemical = ({
     expiration_date: '',
     date_of_arrival: '',
     safety_class: 'moderate-hazard',
-    location: '',
+    location: 'moderate-hazard', // Default to a safety class
     ghs_symbols: []
   });
   const [apiLoading, setApiLoading] = useState(false);
@@ -61,7 +69,7 @@ const AddChemical = ({
   // Get unique names, brands, and locations for autocomplete
   const chemicalNames = [...new Set(chemicals.map(c => c.name))].map(name => ({ name }));
   const chemicalBrands = [...new Set(chemicals.map(c => c.brand))].map(brand => ({ brand }));
-  const chemicalLocations = [...new Set(chemicals.map(c => c.location))].map(location => ({ location }));
+  // const chemicalLocations = [...new Set(chemicals.map(c => c.location))].map(location => ({ location }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -106,7 +114,7 @@ const AddChemical = ({
         expiration_date: '',
         date_of_arrival: '',
         safety_class: 'moderate-hazard',
-        location: '',
+        location: 'moderate-hazard', // Default to a safety class
         ghs_symbols: []
       });
 
@@ -424,15 +432,21 @@ const AddChemical = ({
 
           <div className="form-group">
             <label className="form-label">Location</label>
-            <Autocomplete
-              value={formData.location}
-              onChange={(value) => setFormData(prev => ({ ...prev, location: value }))}
-              suggestions={chemicalLocations}
-              placeholder="Enter location"
-              onSelect={(item) => handleAutocompleteSelect('location', item.location)}
-              field="location"
-              disabled={apiLoading}
-            />
+            <div className="location-radio-group">
+              {LOCATION_OPTIONS.map(option => (
+                <label key={option.value} className={`location-radio-label ${option.color}`}>
+                  <input
+                    type="radio"
+                    name="location"
+                    value={option.value}
+                    checked={formData.location === option.value}
+                    onChange={(e) => setFormData({...formData, location: e.target.value})}
+                    disabled={apiLoading}
+                  />
+                  {option.label}
+                </label>
+              ))}
+            </div>
           </div>
 
           <div className="flex justify-center pt-4">

@@ -65,17 +65,13 @@ const DetailView = ({
   setCurrentView, 
   userRole, 
   chemicals, 
-  equipment, 
-  updateChemicals, 
-  updateEquipment,
-  refreshData
+  equipment
 }) => {
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [usageLogs, setUsageLogs] = useState([]);
-  const { addAuditLog } = useContext(DatabaseContext);
   const { user } = useAuth();
   
   const isAdmin = userRole === 'admin';
@@ -258,17 +254,6 @@ const DetailView = ({
           
           // Update the edit form with new data
           setEditForm(initializeEditForm(payload.new));
-          
-          // Update the parent component's list
-          if (isChemical) {
-            updateChemicals(chemicals.map(chem => 
-              chem.id === payload.new.id ? payload.new : chem
-            ));
-          } else {
-            updateEquipment(equipment.map(eq => 
-              eq.id === payload.new.id ? payload.new : eq
-            ));
-          }
         }
       )
       .on(
@@ -427,7 +412,6 @@ const DetailView = ({
         };
       }
 
-      addAuditLog(auditData);
       setEditing(false);
       console.log('🎉 Update successful!');
     } catch (error) {
@@ -473,7 +457,6 @@ const DetailView = ({
         };
       }
 
-      addAuditLog(auditData);
     } catch (error) {
       console.error('Failed to delete:', error);
       setError('Failed to delete item. Please try again.');

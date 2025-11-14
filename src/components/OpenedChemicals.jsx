@@ -8,7 +8,7 @@ import { normalizeGhsSymbols, sortItems, exportToCSV, getChemicalSortOptions } f
 import AddLogEntry from './AddLogEntry';
 import Modal from './Modal';
 
-const OpenedChemicals = ({ setCurrentView, userRole, refreshData, addAuditLog, onViewLogDetail }) => {
+const OpenedChemicals = ({ setCurrentView, userRole }) => {
   const { chemicals, equipment, loading: contextLoading } = useContext(DatabaseContext);
   const { user: authUser } = useAuth();
   
@@ -73,33 +73,12 @@ const OpenedChemicals = ({ setCurrentView, userRole, refreshData, addAuditLog, o
     }));
     
     exportToCSV(exportData, 'opened_chemicals');
-    addAuditLog({
-      type: 'chemical',
-      action: 'export',
-      item_name: 'Opened Chemicals',
-      user_role: userRole,
-      user_name: authUser?.user_metadata?.name || 'System',
-      details: { count: sortedChemicals.length }
-    });
   };
 
   // Handle log chemical button click
   const handleLogChemical = (chemical) => {
     setSelectedChemical(chemical);
     setShowLogModal(true);
-    
-    // Create audit log
-    addAuditLog({
-      type: 'usage_log',
-      action: 'open-log-modal',
-      item_name: chemical.name,
-      user_role: userRole,
-      user_name: authUser?.user_metadata?.name || 'System',
-      details: {
-        batch_number: chemical.batch_number,
-        remaining_amount: chemical.remaining_amount
-      }
-    });
   };
 
   // Handle adding new log from modal
@@ -107,19 +86,6 @@ const OpenedChemicals = ({ setCurrentView, userRole, refreshData, addAuditLog, o
     try {
       // Real-time subscription will automatically update the list
       // No need to manually refresh unless you want to force it
-      
-      addAuditLog({
-        type: 'usage_log',
-        action: 'add',
-        item_name: 'Usage Log',
-        user_role: userRole,
-        user_name: authUser?.user_metadata?.name || 'System',
-        details: {
-          user: newLog.user_name,
-          chemicals: newLog.chemicals?.length || 0,
-          equipment: newLog.equipment?.length || 0
-        }
-      });
       
       setShowLogModal(false);
       setSelectedChemical(null);
@@ -319,19 +285,6 @@ const OpenedChemicals = ({ setCurrentView, userRole, refreshData, addAuditLog, o
           chemicals={chemicals}
           equipment={equipment}
           userRole={userRole}
-          currentUser={authUser}
-          addAuditLog={addAuditLog}
-          refreshData={refreshData}
-          prefillChemical={selectedChemical ? {
-            chemical_id: selectedChemical.id,
-            chemical_name: selectedChemical.name,
-            quantity: 0.1, // Start with small amount for opened chemicals
-            unit: selectedChemical.unit,
-            opened: true, // Keep it opened
-            remaining_amount: selectedChemical.remaining_amount || selectedChemical.current_quantity,
-            remaining_location: selectedChemical.location
-          } : null}
-          isPrefilled={!!selectedChemical}
         />
       </Modal>
 

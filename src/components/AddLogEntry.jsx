@@ -51,9 +51,7 @@ const AddLogEntry = ({
   onCancel, 
   chemicals, 
   equipment, 
-  userRole, 
-  currentUser, 
-  addAuditLog
+  userRole
 }) => {
   const [formData, setFormData] = useState(getInitialFormData);
   const [selectedChemicalType, setSelectedChemicalType] = useState('inventory');
@@ -64,9 +62,9 @@ const AddLogEntry = ({
 
   // Initialize user name
   useEffect(() => {
-    const userName = getUserDisplayName(authUser) || getUserDisplayName(currentUser) || '';
+    const userName = getUserDisplayName(authUser) || '';
     setFormData(prev => ({ ...prev, userName }));
-  }, [authUser, currentUser]);
+  }, [authUser]);
 
   // Filter chemicals based on type and sort alphabetically
   const getFilteredChemicals = useCallback(() => {
@@ -198,17 +196,6 @@ const AddLogEntry = ({
       console.log('Creating opened chemical entry:', newChemicalData);
       const newChemical = await createChemical(newChemicalData);
       console.log('✅ Opened chemical created:', newChemical);
-      
-      if (addAuditLog) {
-        addAuditLog({
-          type: 'chemical',
-          action: 'add',
-          item_name: newChemicalData.name,
-          user_role: userRole,
-          user_name: formData.userName,
-          details: `Created from opened container of ${originalChemical.name}`
-        });
-      }
 
       return newChemical;
     } catch (error) {
@@ -271,32 +258,17 @@ const AddLogEntry = ({
           // Step 1: Update quantities for used chemicals
           console.log('📦 Updating chemical quantities...');
           const updatePromises = formData.chemicals.map(async (chemUsage) => {
-            return await updateChemicalQuantity(chemUsage.chemical_id, chemUsage.quantity);
+            const originalChemical = chemicals.find(c => c.id === chemUsage.chemical_id);
+            if (originalChemical) {
+              const newQuantity = originalChemical.current_quantity - chemUsage.quantity;
+              return await updateChemicalQuantity(chemUsage.chemical_id, newQuantity);
+            }
           });
 
           await Promise.all(updatePromises);
           console.log('✅ Chemical quantities updated');
 
-          // Step 2: Create new chemical entries for opened containers
-          console.log('🧪 Creating opened chemical entries...');
-          const openedChemicals = formData.chemicals.filter(
-            chem => chem.opened && chem.remaining_amount > 0
-          );
-
-          if (openedChemicals.length > 0) {
-            const openedChemicalPromises = openedChemicals.map(async (chemUsage) => {
-              const originalChemical = chemicals.find(c => c.id === chemUsage.chemical_id);
-              if (originalChemical) {
-                return await createOpenedChemicalEntry(originalChemical, chemUsage);
-              }
-              return null;
-            });
-
-            await Promise.all(openedChemicalPromises);
-            console.log('✅ Opened chemical entries created');
-          }
-
-          // Step 3: Log the usage
+          // Step 2: Log the usage
           console.log('📋 Logging usage...');
           const createdLog = await logChemicalUsage(usageData);
           console.log('✅ Usage logged', createdLog);
@@ -333,18 +305,6 @@ const AddLogEntry = ({
             }
           } catch (err) {
             console.error('Error integrating created log into context:', err);
-          }
-
-          // Step 4: Add audit log
-          if (addAuditLog) {
-            addAuditLog({
-              type: 'log',
-              action: 'add',
-              item_name: 'Usage Log Entry',
-              user_role: userRole,
-              user_name: formData.userName,
-              details: `Created log entry with ${formData.chemicals.length} chemicals and ${formData.equipment_ids.length} equipment`
-            });
           }
 
           console.log('🎉 Log entry created successfully!');

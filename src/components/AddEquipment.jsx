@@ -11,7 +11,7 @@ const AddEquipment = ({
   isModal, 
   onClose 
 }) => {
-  const { equipment, setEquipment, addAuditLog } = useContext(DatabaseContext);
+  const { equipment, setEquipment } = useContext(DatabaseContext);
   const { user } = useAuth();
   const [formData, setFormData] = useState({
     name: '',
@@ -118,23 +118,6 @@ const AddEquipment = ({
           }
 
           return mapped;
-        });
-      }
-
-      // Add audit log
-      if (addAuditLog) {
-        addAuditLog({
-          type: 'equipment',
-          action: 'add',
-          item_name: newEquipment.name,
-          user_role: userRole,
-          user_name: user?.user_metadata?.name || 'System',
-          details: {
-            model: newEquipment.model,
-            serial_id: newEquipment.serial_id,
-            status: newEquipment.status,
-            condition: newEquipment.equipment_condition
-          }
         });
       }
 

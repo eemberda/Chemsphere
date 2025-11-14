@@ -5,13 +5,12 @@ import { DatabaseContext } from '../contexts/DatabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 import { updateChemicalUsageLog, deleteChemicalUsageLog } from '../services/usageLogService';
 
-const LogUsageDetailView = ({ selectedLog, setCurrentView, userRole, refreshData }) => {
+const LogUsageDetailView = ({ selectedLog, setCurrentView, userRole }) => {
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   
-  const { addAuditLog } = useContext(DatabaseContext);
   const { user: authUser } = useAuth();
 
   // Initialize edit form with data validation
@@ -58,24 +57,7 @@ const LogUsageDetailView = ({ selectedLog, setCurrentView, userRole, refreshData
 
       await updateChemicalUsageLog(selectedLog.id, updateData);
 
-      addAuditLog({
-        type: 'usage_log',
-        action: 'update',
-        itemName: `Log by ${selectedLog.user_name || selectedLog.userName}`,
-        user: userRole,
-        timestamp: new Date().toISOString(),
-        details: {
-          logId: selectedLog.id,
-          user: selectedLog.user_name || selectedLog.userName
-        }
-      });
-
-      await refreshData();
       setEditing(false);
-      
-      if (refreshData) {
-        await refreshData();
-      }
     } catch (error) {
       console.error('Error updating log:', error);
       setError('Failed to update log. Please try again.');
@@ -91,19 +73,6 @@ const LogUsageDetailView = ({ selectedLog, setCurrentView, userRole, refreshData
       setLoading(true);
       await deleteChemicalUsageLog(selectedLog.id);
       
-      addAuditLog({
-        type: 'usage_log',
-        action: 'delete',
-        itemName: `Log by ${selectedLog.user_name || selectedLog.userName}`,
-        user: userRole,
-        timestamp: new Date().toISOString(),
-        details: {
-          logId: selectedLog.id,
-          user: selectedLog.user_name || selectedLog.userName
-        }
-      });
-      
-      await refreshData();
       setCurrentView('log-usage');
     } catch (error) {
       console.error('Error deleting log:', error);

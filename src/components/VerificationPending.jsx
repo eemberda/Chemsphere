@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { LogOut, Clock, Shield } from 'lucide-react';
 
 const VerificationPending = () => {
-  const { user, logout, userRole, userVerified, userActive } = useAuth();
+  const { user, logout } = useAuth();
 
   return (
     <div className="verification-pending-container">
@@ -51,23 +51,6 @@ const VerificationPending = () => {
           <p className="verification-help-text">
             Need help? Contact your system administrator.
           </p>
-        </div>
-        <div style={{marginTop:16, padding:12, borderTop:'1px solid #eee'}}>
-          <strong>Debug:</strong>
-          <div style={{fontSize:12, marginTop:8}}>
-            <div><strong>id:</strong> {user?.id || '—'}</div>
-            <div><strong>role (db):</strong> {userRole || '—'}</div>
-            <div><strong>verified (db):</strong> {String(userVerified ?? '—')}</div>
-            <div><strong>active (db):</strong> {String(userActive ?? '—')}</div>
-            <div style={{marginTop:8}}>
-              Open the <a href="#/debug">Admin Debug</a> page for full session + DB row details.
-            </div>
-            <div style={{marginTop:8,fontSize:12,color:'#666'}}>
-              Note: the auth session can show <code>role: authenticated</code>. The app must
-              read the profile from `public.users` (the DB values shown above). If those are
-              empty, the profile SELECT likely failed or was blocked by RLS.
-            </div>
-          </div>
         </div>
       </div>
     </div>

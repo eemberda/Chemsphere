@@ -112,8 +112,10 @@ const UserManagement = () => {
     };
   }, []);
 
-  // Check if current user is admin
-  const isAdminOrHigher = currentUser?.role === 'admin';
+  // Check if current user is super admin
+  const isSuperAdmin = currentUser?.role === 'super_admin';
+  // Check if current user is admin or super admin
+  const isAdminOrHigher = currentUser?.role === 'admin' || isSuperAdmin;
 
   const handleUpdateRole = async (userId, newRole) => {
     try {
@@ -403,7 +405,7 @@ const UserManagement = () => {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">{user.email}</td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      {isAdminOrHigher ? (
+                      {isSuperAdmin ? (
                         <select
                           value={user.role}
                           onChange={(e) => handleUpdateRole(user.id, e.target.value)}
@@ -412,6 +414,7 @@ const UserManagement = () => {
                         >
                           <option value="user">User</option>
                           <option value="admin">Admin</option>
+                          <option value="super_admin">Super Admin</option>
                         </select>
                       ) : (
                         <span className="capitalize">{user.role.replace('_', ' ')}</span>
@@ -441,7 +444,7 @@ const UserManagement = () => {
                             )}
                           </>
                         )}
-                        {currentUser?.role === 'admin' && (
+                        {isSuperAdmin && (
                           <button
                             onClick={() => {
                               setUserToDelete(user);
@@ -449,14 +452,14 @@ const UserManagement = () => {
                             }}
                             disabled={actionLoading === `delete-${user.id}` || user.marked_for_deletion}
                             className="bg-red-500 text-white p-2 rounded text-sm font-medium hover:bg-red-600 disabled:opacity-50"
-                            title="Request Deletion"
+                            title="Delete User"
                           >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                             </svg>
                           </button>
                         )}
-                        {currentUser?.role === 'admin' && (
+                        {currentUser?.role === 'admin' && !isSuperAdmin && (
                           <button
                             onClick={() => {
                               setUserToDelete(user);

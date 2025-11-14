@@ -85,20 +85,34 @@ const AddEquipment = ({
 
       // Replace optimistic item with real item from API
       if (newEquipment && newEquipment.id) {
+        console.log('🔄 Replacing optimistic equipment with real item:', newEquipment);
         setEquipment(prev => {
+          console.log('📊 Current equipment before replacement:', prev.length);
+          
           // Remove any temp items with matching serial_id and name
           const withoutTemp = prev.filter(eq => {
             if (!eq.id || typeof eq.id !== 'string' || !eq.id.startsWith('temp-')) {
               return true;
             }
-            return !(eq.serial_id === newEquipment.serial_id && eq.name === newEquipment.name);
+            const shouldRemove = eq.serial_id === newEquipment.serial_id && eq.name === newEquipment.name;
+            if (shouldRemove) {
+              console.log('🗑️ Removing temp equipment:', eq.id);
+            }
+            return !shouldRemove;
           });
+          
+          console.log('📊 After removing temp equipment:', withoutTemp.length);
           
           // Check if real item already exists (from real-time subscription)
           const exists = withoutTemp.some(e => e.id === newEquipment.id);
+          console.log('✅ Real equipment exists from real-time?', exists);
+          
           if (!exists) {
+            console.log('➕ Adding real equipment from API response');
             return [newEquipment, ...withoutTemp];
           }
+          
+          console.log('✓ Real equipment already in list from real-time');
           return withoutTemp;
         });
       }

@@ -280,31 +280,40 @@ const AddLogEntry = ({
           // Replace optimistic log in context (if present) or add if missing
           try {
             if (createdLog) {
+              console.log('🔄 Replacing optimistic log with real log:', createdLog);
               setUsageLogs(prev => {
-                let replaced = false;
-                const mapped = prev.map(log => {
-                  if (log.id && typeof log.id === 'string' && log.id.startsWith('temp-') &&
-                      log.user_name === optimisticLog.user_name && log.date === optimisticLog.date) {
-                    replaced = true;
-                    return createdLog;
+                console.log('📊 Current usage logs before replacement:', prev.length);
+                
+                // Remove ONLY temp items that match this log (by date + user_name)
+                const withoutMatchingTemp = prev.filter(log => {
+                  // Always keep non-temp items (real items from DB)
+                  if (!log.id || typeof log.id !== 'string' || !log.id.startsWith('temp-')) {
+                    return true;
                   }
-
-                  // Fallback: match by timestamp + user
-                  if (!replaced && (log.date === createdLog.date || log.created_at === createdLog.created_at) &&
-                      (log.user_name === createdLog.user_name || log.userName === createdLog.userName)) {
-                    replaced = true;
-                    return createdLog;
+                  // Remove temp items that match
+                  const shouldRemove = (log.date === createdLog.date || log.date === optimisticLog.date) && 
+                                      (log.user_name === createdLog.user_name || log.user_name === optimisticLog.user_name);
+                  if (shouldRemove) {
+                    console.log('🗑️ Removing temp log:', log.id);
                   }
-
-                  return log;
+                  return !shouldRemove;
                 });
-
-                if (!replaced) {
-                  const exists = prev.some(l => l.id === createdLog.id || (l.date === createdLog.date && l.user_name === createdLog.user_name));
-                  if (!exists) return [createdLog, ...prev];
+                
+                console.log('📊 After removing temp logs:', withoutMatchingTemp.length);
+                
+                // Check if the real item already exists (from real-time subscription)
+                const realLogExists = withoutMatchingTemp.some(l => l.id === createdLog.id);
+                console.log('✅ Real log exists from real-time?', realLogExists);
+                
+                // If real log doesn't exist yet, add it from API response
+                if (!realLogExists) {
+                  console.log('➕ Adding real log from API response');
+                  return [createdLog, ...withoutMatchingTemp];
                 }
-
-                return mapped;
+                
+                // Real log already exists from real-time, just return the cleaned list
+                console.log('✓ Real log already in list from real-time');
+                return withoutMatchingTemp;
               });
             }
           } catch (err) {

@@ -140,26 +140,39 @@ const AddChemical = ({
 
       // Replace optimistic item with real item from API
       if (newChemical && newChemical.id) {
+        console.log('🔄 Replacing optimistic item with real item:', newChemical);
         setChemicals(prev => {
-          // Remove any temp items that match this chemical
-          const withoutTemp = prev.filter(chem => {
-            // Keep items that don't match
+          console.log('📊 Current chemicals before replacement:', prev.length);
+          
+          // Remove ONLY temp items that match this chemical (by batch_number + name)
+          const withoutMatchingTemp = prev.filter(chem => {
+            // Always keep non-temp items (real items from DB)
             if (!chem.id || typeof chem.id !== 'string' || !chem.id.startsWith('temp-')) {
               return true;
             }
-            // Remove temp items that match the new chemical
-            return !(chem.batch_number === newChemical.batch_number && chem.name === newChemical.name);
+            // Remove ONLY temp items that match the new chemical's batch_number and name
+            const shouldRemove = chem.batch_number === newChemical.batch_number && chem.name === newChemical.name;
+            if (shouldRemove) {
+              console.log('🗑️ Removing temp item:', chem.id);
+            }
+            return !shouldRemove;
           });
           
-          // Check if the real item already exists (from real-time)
-          const exists = withoutTemp.some(c => c.id === newChemical.id);
+          console.log('📊 After removing temp items:', withoutMatchingTemp.length);
           
-          // If it doesn't exist, add it
-          if (!exists) {
-            return [newChemical, ...withoutTemp];
+          // Check if the real item already exists (from real-time subscription)
+          const realItemExists = withoutMatchingTemp.some(c => c.id === newChemical.id);
+          console.log('✅ Real item exists from real-time?', realItemExists);
+          
+          // If real item doesn't exist yet, add it from API response
+          if (!realItemExists) {
+            console.log('➕ Adding real item from API response');
+            return [newChemical, ...withoutMatchingTemp];
           }
           
-          return withoutTemp;
+          // Real item already exists from real-time, just return the cleaned list
+          console.log('✓ Real item already in list from real-time');
+          return withoutMatchingTemp;
         });
       }
 

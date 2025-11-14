@@ -138,13 +138,19 @@ const AddChemical = ({
 
       console.log('✅ Chemical created successfully:', newChemical);
 
-      // Simply remove the temp item - real-time subscription will add the real one
+      // Remove ONLY the temp item with matching data - real-time subscription will add the real one
       if (newChemical && newChemical.id) {
-        console.log('🧹 Cleaning up temp item, real-time will add real item');
-        setChemicals(prev => prev.filter(chem => 
-          !chem.id || typeof chem.id !== 'string' || !chem.id.startsWith('temp-') || 
-          !(chem.batch_number === chemicalData.batch_number && chem.name === chemicalData.name)
-        ));
+        console.log('🧹 Cleaning up temp item, real-time will add real item with id:', newChemical.id);
+        setChemicals(prev => prev.filter(chem => {
+          // Keep all non-temp items (including the real one from real-time)
+          if (!chem.id || typeof chem.id !== 'string' || !chem.id.startsWith('temp-')) {
+            return true;
+          }
+          // Remove only temp items that match this specific data
+          const isMatchingTemp = chem.batch_number === chemicalData.batch_number && 
+                                 chem.name === chemicalData.name;
+          return !isMatchingTemp; // Remove if matching, keep if not matching
+        }));
       }
 
       // Add audit log

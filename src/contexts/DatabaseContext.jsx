@@ -151,6 +151,8 @@ export function DatabaseProvider({ children }) {
       const updates = Array.from(pendingUpdates.values());
       pendingUpdates.clear();
       
+      console.log('🔄 Processing', updates.length, 'chemical updates');
+      
       setChemicals(prev => {
         let result = [...prev];
 
@@ -159,26 +161,36 @@ export function DatabaseProvider({ children }) {
           const oldRec = payload.old ? normalizeRecord(payload.old) : null;
 
           if (type === 'INSERT') {
+            console.log('➕ INSERT chemical:', newRec?.id, newRec?.name);
             if (!result.some(r => r.id === newRec.id)) {
               result = [newRec, ...result];
+              console.log('✅ Chemical added to state');
+            } else {
+              console.log('⚠️ Chemical already exists in state, skipping');
             }
           } else if (type === 'UPDATE') {
+            console.log('📝 UPDATE chemical:', newRec?.id, newRec?.name);
             const idx = result.findIndex(r => r.id === newRec.id);
             if (idx !== -1) {
               if (!deepEqual(result[idx], newRec)) {
                 result[idx] = newRec;
+                console.log('✅ Chemical updated in state');
               }
             } else {
               result = [newRec, ...result];
+              console.log('✅ Chemical added to state (was missing)');
             }
           } else if (type === 'DELETE') {
+            console.log('🗑️ DELETE chemical:', oldRec?.id, oldRec?.name);
             if (oldRec && result.some(r => r.id === oldRec.id)) {
               result = result.filter(chem => chem.id !== oldRec.id);
+              console.log('✅ Chemical removed from state');
             }
           }
         }
 
         if (deepEqual(result, prev)) return prev;
+        console.log('📊 Chemical state updated. Total chemicals:', result.length);
         return result;
       });
     };
@@ -193,7 +205,7 @@ export function DatabaseProvider({ children }) {
           table: 'chemicals'
         },
         (payload) => {
-          console.log('Chemicals change (context):', payload.eventType);
+          console.log('🔔 Chemicals change (context):', payload.eventType, 'ID:', payload.new?.id || payload.old?.id);
           
           // Queue update instead of applying immediately
           pendingUpdates.set(payload.new?.id || payload.old?.id, {
@@ -203,7 +215,10 @@ export function DatabaseProvider({ children }) {
           
           // Debounce: batch updates within 100ms window
           clearTimeout(updateTimeout);
-          updateTimeout = setTimeout(processUpdates, 100);
+          updateTimeout = setTimeout(() => {
+            console.log('📦 Processing batched chemical updates:', pendingUpdates.size, 'items');
+            processUpdates();
+          }, 100);
         }
       )
       .subscribe((status) => {
@@ -231,6 +246,8 @@ export function DatabaseProvider({ children }) {
       const updates = Array.from(pendingUpdates.values());
       pendingUpdates.clear();
       
+      console.log('🔄 Processing', updates.length, 'equipment updates');
+      
       setEquipment(prev => {
         let result = [...prev];
 
@@ -239,26 +256,36 @@ export function DatabaseProvider({ children }) {
           const oldRec = payload.old ? normalizeRecord(payload.old) : null;
 
           if (type === 'INSERT') {
+            console.log('➕ INSERT equipment:', newRec?.id, newRec?.name);
             if (!result.some(r => r.id === newRec.id)) {
               result = [newRec, ...result];
+              console.log('✅ Equipment added to state');
+            } else {
+              console.log('⚠️ Equipment already exists in state, skipping');
             }
           } else if (type === 'UPDATE') {
+            console.log('📝 UPDATE equipment:', newRec?.id, newRec?.name);
             const idx = result.findIndex(r => r.id === newRec.id);
             if (idx !== -1) {
               if (!deepEqual(result[idx], newRec)) {
                 result[idx] = newRec;
+                console.log('✅ Equipment updated in state');
               }
             } else {
               result = [newRec, ...result];
+              console.log('✅ Equipment added to state (was missing)');
             }
           } else if (type === 'DELETE') {
+            console.log('🗑️ DELETE equipment:', oldRec?.id, oldRec?.name);
             if (oldRec && result.some(r => r.id === oldRec.id)) {
               result = result.filter(eq => eq.id !== oldRec.id);
+              console.log('✅ Equipment removed from state');
             }
           }
         }
 
         if (deepEqual(result, prev)) return prev;
+        console.log('📊 Equipment state updated. Total equipment:', result.length);
         return result;
       });
     };
@@ -273,7 +300,7 @@ export function DatabaseProvider({ children }) {
           table: 'equipment'
         },
         (payload) => {
-          console.log('Equipment change (context):', payload.eventType);
+          console.log('🔔 Equipment change (context):', payload.eventType, 'ID:', payload.new?.id || payload.old?.id);
           
           // Queue update instead of applying immediately
           pendingUpdates.set(payload.new?.id || payload.old?.id, {
@@ -283,7 +310,10 @@ export function DatabaseProvider({ children }) {
           
           // Debounce: batch updates within 100ms window
           clearTimeout(updateTimeout);
-          updateTimeout = setTimeout(processUpdates, 100);
+          updateTimeout = setTimeout(() => {
+            console.log('📦 Processing batched equipment updates:', pendingUpdates.size, 'items');
+            processUpdates();
+          }, 100);
         }
       )
       .subscribe((status) => {

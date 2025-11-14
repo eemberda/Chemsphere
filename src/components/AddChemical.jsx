@@ -1,7 +1,7 @@
 import React, { useState, useContext } from 'react';
 import { ChevronLeft, FlaskConical } from 'lucide-react';
 import Autocomplete from './Autocomplete';
-import { createChemical } from '../services/api';
+import { createChemical } from '../services/chemicalService';
 import { DatabaseContext } from '../contexts/DatabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -108,49 +108,28 @@ const AddChemical = ({
       // Immediately add to local state (optimistic update)
       setChemicals(prev => [optimisticChemical, ...prev]);
 
-      // Reset form immediately
-      setFormData({
-        name: '',
-        batch_number: '',
-        brand: '',
-        physical_state: 'liquid',
-        unit_value: '',
-        unit_measure: 'mL',
-        initial_quantity: '',
-        current_quantity: '',
-        low_stock_threshold: '',
-        expiration_date: '',
-        date_of_arrival: '',
-        safety_class: 'moderate-hazard',
-        location: 'moderate-hazard', // Default to a safety class
-        ghs_symbols: []
-      });
-
-      // Close modal or navigate immediately (don't wait for API)
-      if (isModal && onClose) {
-        onClose();
-      } else if (!isModal) {
-        setCurrentView('chemicals');
-      }
+      // Defer form reset and modal close until after successful save
 
       // Make API call in background with captured data
       const newChemical = await createChemical(chemicalData);
 
       console.log('✅ Chemical created successfully:', newChemical);
 
-      // Remove ONLY the temp item with matching data - real-time subscription will add the real one
+      // Remove ONLY the matching temp item and ensure the confirmed item exists in state
       if (newChemical && newChemical.id) {
-        console.log('🧹 Cleaning up temp item, real-time will add real item with id:', newChemical.id);
-        setChemicals(prev => prev.filter(chem => {
-          // Keep all non-temp items (including the real one from real-time)
-          if (!chem.id || typeof chem.id !== 'string' || !chem.id.startsWith('temp-')) {
-            return true;
+        console.log('🧹 Cleaning up temp item, inserting confirmed chemical id:', newChemical.id);
+        setChemicals(prev => {
+          const withoutTemp = prev.filter(chem => {
+            if (!chem.id || typeof chem.id !== 'string' || !chem.id.startsWith('temp-')) return true;
+            const isMatchingTemp = chem.batch_number === chemicalData.batch_number && chem.name === chemicalData.name;
+            return !isMatchingTemp;
+          });
+          // If real-time hasn't added it yet, add the confirmed item now
+          if (!withoutTemp.some(c => c.id === newChemical.id)) {
+            return [newChemical, ...withoutTemp];
           }
-          // Remove only temp items that match this specific data
-          const isMatchingTemp = chem.batch_number === chemicalData.batch_number && 
-                                 chem.name === chemicalData.name;
-          return !isMatchingTemp; // Remove if matching, keep if not matching
-        }));
+          return withoutTemp;
+        });
       }
 
       // Add audit log
@@ -170,6 +149,30 @@ const AddChemical = ({
       }
 
       console.log('🎉 Chemical added successfully!');
+
+      // Now that save is confirmed, reset form and close/navigate
+      setFormData({
+        name: '',
+        batch_number: '',
+        brand: '',
+        physical_state: 'liquid',
+        unit_value: '',
+        unit_measure: 'mL',
+        initial_quantity: '',
+        current_quantity: '',
+        low_stock_threshold: '',
+        expiration_date: '',
+        date_of_arrival: '',
+        safety_class: 'moderate-hazard',
+        location: 'moderate-hazard',
+        ghs_symbols: []
+      });
+
+      if (isModal && onClose) {
+        onClose();
+      } else if (!isModal) {
+        setCurrentView('chemicals');
+      }
 
     } catch (error) {
       console.error('❌ Failed to add chemical:', error);

@@ -99,7 +99,7 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole }) => {
       setLoading(true);
       setError('');
 
-      const importedData = await importEquipment(file);
+      await importEquipment(file);
 
       // Clear file input
       e.target.value = '';
@@ -112,7 +112,7 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole }) => {
   };
 
   // Handle adding new equipment
-  const handleAddEquipment = (newEquipment) => {
+  const handleAddEquipment = () => {
     setShowAddModal(false);
   };
 

@@ -83,19 +83,13 @@ const AddEquipment = ({
 
       console.log('✅ Equipment created successfully:', newEquipment);
 
-      // Remove ONLY the temp item with matching data - real-time subscription will add the real one
+      // Simply remove the temp item - real-time subscription will add the real one
       if (newEquipment && newEquipment.id) {
-        console.log('🧹 Cleaning up temp equipment, real-time will add real item with id:', newEquipment.id);
-        setEquipment(prev => prev.filter(eq => {
-          // Keep all non-temp items (including the real one from real-time)
-          if (!eq.id || typeof eq.id !== 'string' || !eq.id.startsWith('temp-')) {
-            return true;
-          }
-          // Remove only temp items that match this specific data
-          const isMatchingTemp = eq.serial_id === equipmentData.serial_id && 
-                                 eq.name === equipmentData.name;
-          return !isMatchingTemp; // Remove if matching, keep if not matching
-        }));
+        console.log('🧹 Cleaning up temp equipment, real-time will add real item');
+        setEquipment(prev => prev.filter(eq => 
+          !eq.id || typeof eq.id !== 'string' || !eq.id.startsWith('temp-') || 
+          !(eq.serial_id === equipmentData.serial_id && eq.name === equipmentData.name)
+        ));
       }
 
       // Add audit log

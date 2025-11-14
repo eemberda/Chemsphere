@@ -277,14 +277,47 @@ const AddLogEntry = ({
           const createdLog = await logChemicalUsage(usageData);
           console.log('✅ Usage logged', createdLog);
 
-          // Simply remove the temp log - real-time subscription will add the real one
-          if (createdLog && createdLog.id) {
-            console.log('🧹 Cleaning up temp log, real-time will add real log');
-            setUsageLogs(prev => prev.filter(log => 
-              !log.id || typeof log.id !== 'string' || !log.id.startsWith('temp-') || 
-              !((log.date === optimisticLog.date || log.date === createdLog.date) && 
-                (log.user_name === optimisticLog.user_name || log.user_name === createdLog.user_name))
-            ));
+          // Replace optimistic log in context (if present) or add if missing
+          try {
+            if (createdLog) {
+              console.log('🔄 Replacing optimistic log with real log:', createdLog);
+              setUsageLogs(prev => {
+                console.log('📊 Current usage logs before replacement:', prev.length);
+                
+                // Remove ONLY temp items that match this log (by date + user_name)
+                const withoutMatchingTemp = prev.filter(log => {
+                  // Always keep non-temp items (real items from DB)
+                  if (!log.id || typeof log.id !== 'string' || !log.id.startsWith('temp-')) {
+                    return true;
+                  }
+                  // Remove temp items that match
+                  const shouldRemove = (log.date === createdLog.date || log.date === optimisticLog.date) && 
+                                      (log.user_name === createdLog.user_name || log.user_name === optimisticLog.user_name);
+                  if (shouldRemove) {
+                    console.log('🗑️ Removing temp log:', log.id);
+                  }
+                  return !shouldRemove;
+                });
+                
+                console.log('📊 After removing temp logs:', withoutMatchingTemp.length);
+                
+                // Check if the real item already exists (from real-time subscription)
+                const realLogExists = withoutMatchingTemp.some(l => l.id === createdLog.id);
+                console.log('✅ Real log exists from real-time?', realLogExists);
+                
+                // If real log doesn't exist yet, add it from API response
+                if (!realLogExists) {
+                  console.log('➕ Adding real log from API response');
+                  return [createdLog, ...withoutMatchingTemp];
+                }
+                
+                // Real log already exists from real-time, just return the cleaned list
+                console.log('✓ Real log already in list from real-time');
+                return withoutMatchingTemp;
+              });
+            }
+          } catch (err) {
+            console.error('Error integrating created log into context:', err);
           }
 
           // Add audit log

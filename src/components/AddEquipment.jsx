@@ -1,7 +1,7 @@
 import React, { useState, useContext } from 'react';
 import { ChevronLeft, Microscope } from 'lucide-react';
 import Autocomplete from './Autocomplete';
-import { createEquipment } from '../services/api';
+import { createEquipment } from '../services/equipmentService';
 import { DatabaseContext } from '../contexts/DatabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -55,34 +55,21 @@ const AddEquipment = ({
         warranty_expiration: formData.warranty_expiration || new Date().toISOString().split('T')[0]
       };
 
-      // Make API call FIRST (wait for it)
-      console.log('🔄 Sending equipment to database:', equipmentData);
+      // Use equipment service with improved error handling
+      console.log('🔄 Adding equipment:', equipmentData);
       
-      // Add timeout to catch hanging requests
-      const timeoutPromise = new Promise((_, reject) => 
-        setTimeout(() => reject(new Error('Database insert timeout - please check your connection')), 10000)
-      );
-      
-      const newEquipment = await Promise.race([
-        createEquipment(equipmentData),
-        timeoutPromise
-      ]);
-      
+      const result = await createEquipment(equipmentData);
+
+      if (!result.success || !result.data?.id) {
+        throw new Error('Failed to add equipment (no id returned)');
+      }
+
+      const newEquipment = result.data;
       console.log('✅ Equipment created successfully:', newEquipment);
 
       // Immediately add to state (don't wait for realtime)
       console.log('➕ Adding equipment to state immediately');
-      setEquipment(prev => {
-        console.log('Current equipment count:', prev.length);
-        const exists = prev.some(eq => eq.id === newEquipment.id);
-        if (exists) {
-          console.log('⚠️ Equipment already exists, not adding');
-          return prev;
-        }
-        const newState = [newEquipment, ...prev];
-        console.log('✅ New equipment count:', newState.length);
-        return newState;
-      });
+      setEquipment(prev => (prev.some(eq => eq.id === newEquipment.id) ? prev : [newEquipment, ...prev]));
 
       // Reset form immediately
       setFormData({
@@ -102,22 +89,7 @@ const AddEquipment = ({
         setCurrentView('equipment');
       }
 
-      // Add audit log
-      if (addAuditLog) {
-        addAuditLog({
-          type: 'equipment',
-          action: 'add',
-          item_name: newEquipment.name,
-          user_role: userRole,
-          user_name: user?.user_metadata?.name || 'System',
-          details: {
-            serialId: newEquipment.serial_id,
-            model: newEquipment.model,
-            status: newEquipment.status,
-          }
-        });
-      }
-
+      // Note: Audit logging is handled by the equipment service automatically
       console.log('🎉 Equipment added successfully!');
 
     } catch (error) {

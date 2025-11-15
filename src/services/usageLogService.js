@@ -347,6 +347,18 @@ export const getChemicalUsageStats = async (chemicalId, timeframe = 'month') => 
 
 export const updateChemicalUsageLog = async (logId, updateData) => {
   try {
+    console.log('🔄 [updateChemicalUsageLog] Starting update for ID:', logId);
+    console.log('📋 [updateChemicalUsageLog] Update data:', updateData);
+
+    // STEP 1: Get current user for audit
+    const { data: { user } } = await supabase.auth.getUser();
+    const { data: userProfile } = await supabase
+      .from('users')
+      .select('username, role')
+      .eq('id', user?.id)
+      .single();
+
+    // STEP 2: Update the usage log
     const { data, error } = await supabase
       .from('usage_logs')
       .update({
@@ -357,80 +369,193 @@ export const updateChemicalUsageLog = async (logId, updateData) => {
       .select()
       .single();
 
-    if (error) throw error;
-    return data;
+    if (error) {
+      console.error('❌ [updateChemicalUsageLog] Update failed:', error);
+      throw error;
+    }
+
+    if (!data) {
+      throw new Error('No data returned from update');
+    }
+
+    console.log('✅ [updateChemicalUsageLog] Usage log updated successfully');
+
+    // STEP 3: Log audit (non-blocking)
+    try {
+      await supabase.from('audit_logs').insert([{
+        user_id: user?.id || null,
+        action: 'UPDATE',
+        target: 'usage_log',
+        metadata: {
+          usage_log_id: data.id,
+          user_name: userProfile?.username || 'System',
+          user_role: userProfile?.role || 'user',
+          quick_details: `Date: ${data.date} • Location: ${data.location || 'N/A'}`,
+          changes: updateData,
+          timestamp: new Date().toISOString()
+        },
+        created_at: new Date().toISOString()
+      }]);
+      console.log('📝 [updateChemicalUsageLog] Audit log created');
+    } catch (auditError) {
+      console.warn('⚠️ [updateChemicalUsageLog] Audit log failed:', auditError?.message || auditError);
+      // Don't fail the operation if audit logging fails
+    }
+
+    return { success: true, data };
   } catch (error) {
-    console.error('Error updating chemical usage log:', error);
+    console.error('❌ [updateChemicalUsageLog] Error:', error);
     throw error;
   }
 };
 
 export const deleteChemicalUsageLog = async (logId) => {
   try {
-    // First get the chemical usage records to restore quantities
-    const { data: chemicalUsages, error: fetchUsagesError } = await supabase
+    console.log('🗑️ [deleteChemicalUsageLog] Starting deletion for ID:', logId);
+
+    // STEP 1: Get current user for audit
+    const { data: { user } } = await supabase.auth.getUser();
+    const { data: userProfile } = await supabase
+      .from('users')
+      .select('username, role')
+      .eq('id', user?.id)
+      .single();
+
+    // STEP 2: Get the usage log details before deletion
+    const { data: usageLogData, error: fetchLogError } = await supabase
+      .from('usage_logs')
+      .select('*')
+      .eq('id', logId)
+      .single();
+
+    if (fetchLogError) {
+      console.error('❌ [deleteChemicalUsageLog] Failed to fetch usage log:', fetchLogError);
+      throw fetchLogError;
+    }
+
+    console.log('📋 [deleteChemicalUsageLog] Usage log to delete:', usageLogData);
+
+    // STEP 3: Check if junction tables exist, otherwise use simple delete
+    let chemicalUsages = [];
+    const { data: tableCheck } = await supabase
       .from('chemical_usage')
       .select('chemical_id, quantity')
-      .eq('usage_log_id', logId);
+      .eq('usage_log_id', logId)
+      .limit(1);
 
-    if (fetchUsagesError) throw fetchUsagesError;
+    // If junction tables exist, handle them
+    if (tableCheck !== null) {
+      console.log('📋 [deleteChemicalUsageLog] Junction tables exist, handling...');
+      
+      // Get chemical usages to restore quantities
+      const { data: usages, error: fetchUsagesError } = await supabase
+        .from('chemical_usage')
+        .select('chemical_id, quantity')
+        .eq('usage_log_id', logId);
 
-    // Delete related equipment links
-    const { error: equipmentError } = await supabase
-      .from('usage_log_equipment')
-      .delete()
-      .eq('usage_log_id', logId);
+      if (!fetchUsagesError && usages) {
+        chemicalUsages = usages;
+        console.log('📋 [deleteChemicalUsageLog] Chemical usages to restore:', chemicalUsages);
 
-    if (equipmentError) throw equipmentError;
+        // Delete related equipment links
+        await supabase
+          .from('usage_log_equipment')
+          .delete()
+          .eq('usage_log_id', logId);
 
-    // Delete chemical usage records
-    const { error: usageError } = await supabase
-      .from('chemical_usage')
-      .delete()
-      .eq('usage_log_id', logId);
+        // Delete chemical usage records
+        await supabase
+          .from('chemical_usage')
+          .delete()
+          .eq('usage_log_id', logId);
 
-    if (usageError) throw usageError;
+        // Restore chemical quantities
+        for (const usage of chemicalUsages) {
+          const { data: chemical } = await supabase
+            .from('chemicals')
+            .select('current_quantity')
+            .eq('id', usage.chemical_id)
+            .single();
 
-    // Delete the main usage log
-    const { error } = await supabase
-      .from('usage_logs')
-      .delete()
-      .eq('id', logId);
+          if (chemical) {
+            const restoredQty = (parseFloat(chemical.current_quantity) || 0) + (parseFloat(usage.quantity) || 0);
+            console.log(`♻️ Restoring quantity for chemical ${usage.chemical_id}: ${chemical.current_quantity} + ${usage.quantity} = ${restoredQty}`);
 
-    if (error) throw error;
-
-    // Restore chemical quantities
-    if (chemicalUsages && chemicalUsages.length > 0) {
-      for (const usage of chemicalUsages) {
+            await supabase
+              .from('chemicals')
+              .update({ current_quantity: restoredQty })
+              .eq('id', usage.chemical_id);
+          }
+        }
+      }
+    } else {
+      console.log('📋 [deleteChemicalUsageLog] No junction tables, using simple delete');
+      
+      // If item_type is chemical, restore the quantity
+      if (usageLogData.item_type === 'chemical' && usageLogData.item_id && usageLogData.used_quantity) {
         const { data: chemical } = await supabase
           .from('chemicals')
           .select('current_quantity')
-          .eq('id', usage.chemical_id)
+          .eq('id', usageLogData.item_id)
           .single();
 
         if (chemical) {
-          const currentQty = parseInt(chemical.current_quantity) || 0;
-          const usedQty = parseInt(usage.quantity) || 0;
-          const restoredQty = currentQty + usedQty;
-          
-          console.log(`Restoring quantity for chemical ${usage.chemical_id}: ${currentQty} + ${usedQty} = ${restoredQty}`);
+          const restoredQty = (parseFloat(chemical.current_quantity) || 0) + (parseFloat(usageLogData.used_quantity) || 0);
+          console.log(`♻️ Restoring quantity for chemical ${usageLogData.item_id}: ${chemical.current_quantity} + ${usageLogData.used_quantity} = ${restoredQty}`);
 
-          const { error: updateError } = await supabase
+          await supabase
             .from('chemicals')
-            .update({ 
-              current_quantity: restoredQty
-            })
-            .eq('id', usage.chemical_id);
-
-          if (updateError) throw updateError;
+            .update({ current_quantity: restoredQty })
+            .eq('id', usageLogData.item_id);
+          
+          chemicalUsages = [{ chemical_id: usageLogData.item_id, quantity: usageLogData.used_quantity }];
         }
       }
     }
 
-    return true;
+    // STEP 4: Delete the main usage log
+    console.log('🗑️ [deleteChemicalUsageLog] Attempting to delete usage log...');
+    const { error: deleteError } = await supabase
+      .from('usage_logs')
+      .delete()
+      .eq('id', logId);
+
+    if (deleteError) {
+      console.error('❌ [deleteChemicalUsageLog] Deletion failed:', deleteError);
+      console.error('❌ [deleteChemicalUsageLog] Error details:', JSON.stringify(deleteError, null, 2));
+      return { success: false, error: deleteError.message || 'Delete operation blocked by database policies' };
+    }
+
+    console.log('✅ [deleteChemicalUsageLog] Usage log deleted successfully');
+
+    // STEP 5: Log audit (non-blocking)
+    try {
+      await supabase.from('audit_logs').insert([{
+        user_id: user?.id || null,
+        action: 'DELETE',
+        target: 'usage_log',
+        metadata: {
+          usage_log_id: logId,
+          user_name: userProfile?.username || 'System',
+          user_role: userProfile?.role || 'user',
+          quick_details: `Date: ${usageLogData?.date || usageLogData?.created_at} • Location: ${usageLogData?.location || 'N/A'} • Restored ${chemicalUsages?.length || 0} chemical(s)`,
+          restored_chemicals: chemicalUsages?.length || 0,
+          item_type: usageLogData?.item_type,
+          timestamp: new Date().toISOString()
+        },
+        created_at: new Date().toISOString()
+      }]);
+      console.log('📝 [deleteChemicalUsageLog] Audit log created');
+    } catch (auditError) {
+      console.warn('⚠️ [deleteChemicalUsageLog] Audit log failed:', auditError?.message || auditError);
+      // Don't fail the operation if audit logging fails
+    }
+
+    return { success: true, deletedLog: usageLogData, restoredChemicals: chemicalUsages?.length || 0 };
   } catch (error) {
-    console.error('Error deleting chemical usage log:', error);
-    throw error;
+    console.error('❌ [deleteChemicalUsageLog] Error:', error);
+    console.error('❌ [deleteChemicalUsageLog] Full error:', JSON.stringify(error, null, 2));
+    return { success: false, error: error.message || 'Delete operation failed' };
   }
 };
 

@@ -99,7 +99,7 @@ const Autocomplete = ({
         </div>
       )}
       
-      <style jsx>{`
+      <style>{`
         .autocomplete-container {
           position: relative;
           width: 100%;

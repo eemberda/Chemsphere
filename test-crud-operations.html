@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRUD Operations Test</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1200px;
+            margin: 20px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            border-bottom: 3px solid #4CAF50;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #555;
+            margin-top: 30px;
+            border-left: 4px solid #2196F3;
+            padding-left: 10px;
+        }
+        .test-section {
+            margin: 20px 0;
+            padding: 15px;
+            background: #f9f9f9;
+            border-radius: 4px;
+            border-left: 4px solid #ddd;
+        }
+        .test-section.running {
+            border-left-color: #FFC107;
+            background: #FFF9C4;
+        }
+        .test-section.success {
+            border-left-color: #4CAF50;
+            background: #E8F5E9;
+        }
+        .test-section.error {
+            border-left-color: #F44336;
+            background: #FFEBEE;
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .result {
+            margin: 10px 0;
+            padding: 10px;
+            background: white;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+        }
+        .success-text {
+            color: #4CAF50;
+            font-weight: bold;
+        }
+        .error-text {
+            color: #F44336;
+            font-weight: bold;
+        }
+        .warning-text {
+            color: #FF9800;
+            font-weight: bold;
+        }
+        .info-text {
+            color: #2196F3;
+            font-weight: bold;
+        }
+        pre {
+            background: #263238;
+            color: #ADBAC7;
+            padding: 15px;
+            border-radius: 4px;
+            overflow-x: auto;
+            max-height: 400px;
+        }
+        .summary {
+            background: #E3F2FD;
+            border: 2px solid #2196F3;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 30px;
+        }
+        .summary h3 {
+            margin-top: 0;
+            color: #1976D2;
+        }
+        .stat {
+            display: inline-block;
+            margin: 10px 20px;
+            font-size: 18px;
+        }
+        .progress {
+            width: 100%;
+            height: 30px;
+            background: #e0e0e0;
+            border-radius: 15px;
+            overflow: hidden;
+            margin: 20px 0;
+        }
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #4CAF50, #8BC34A);
+            width: 0%;
+            transition: width 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧪 Chemsphere CRUD Operations Test Suite</h1>
+        <p>This test suite verifies all CRUD operations work properly including chemical add, usage logging, expired tracking, and opened tracking.</p>
+        
+        <div style="margin: 20px 0;">
+            <button onclick="runAllTests()" id="runBtn">▶️ Run All Tests</button>
+            <button onclick="clearResults()" id="clearBtn">🗑️ Clear Results</button>
+        </div>
+
+        <div class="progress" id="progress">
+            <div class="progress-bar" id="progressBar">0%</div>
+        </div>
+
+        <div id="results"></div>
+
+        <div class="summary" id="summary" style="display:none;">
+            <h3>📊 Test Summary</h3>
+            <div class="stat">✅ Passed: <span id="passedCount">0</span></div>
+            <div class="stat">❌ Failed: <span id="failedCount">0</span></div>
+            <div class="stat">⚠️ Warnings: <span id="warningCount">0</span></div>
+            <div class="stat">🕒 Duration: <span id="duration">0</span>s</div>
+        </div>
+    </div>
+
+    <script type="module">
+        let testResults = {
+            passed: 0,
+            failed: 0,
+            warnings: 0,
+            startTime: null
+        };
+
+        let testData = {
+            chemicalId: null,
+            expiredChemicalId: null,
+            usageLogId: null
+        };
+
+        async function importModules() {
+            const { chemicalCRUDService } = await import('/src/backend/api/chemicalCRUD.service.js');
+            const { supabase } = await import('/src/lib/supabase/supabaseClient.js');
+            return { chemicalCRUDService, supabase };
+        }
+
+        function addResult(title, status, message, details = null) {
+            const resultsDiv = document.getElementById('results');
+            const section = document.createElement('div');
+            section.className = `test-section ${status}`;
+            
+            let html = `<h2>${title}</h2>`;
+            html += `<div class="result">`;
+            
+            if (status === 'success') {
+                html += `<span class="success-text">✅ ${message}</span>`;
+                testResults.passed++;
+            } else if (status === 'error') {
+                html += `<span class="error-text">❌ ${message}</span>`;
+                testResults.failed++;
+            } else if (status === 'running') {
+                html += `<span class="info-text">⏳ ${message}</span>`;
+            }
+            
+            if (details) {
+                html += `<pre>${JSON.stringify(details, null, 2)}</pre>`;
+            }
+            
+            html += `</div>`;
+            section.innerHTML = html;
+            resultsDiv.appendChild(section);
+            
+            return section;
+        }
+
+        function updateProgress(current, total) {
+            const percent = Math.round((current / total) * 100);
+            const progressBar = document.getElementById('progressBar');
+            progressBar.style.width = percent + '%';
+            progressBar.textContent = percent + '%';
+        }
+
+        async function test1_AddNormalChemical() {
+            const section = addResult('Test 1: Add Normal Chemical', 'running', 'Adding a normal chemical with future expiration...');
+            
+            try {
+                const { chemicalCRUDService } = await importModules();
+                
+                const chemicalData = {
+                    name: 'Test Acetone',
+                    batch_number: `TEST-BATCH-${Date.now()}`,
+                    brandname: 'Test Sigma',
+                    volume_per_unit: 500,
+                    initial_quantity: 10,
+                    current_quantity: 10,
+                    expiration_date: '2026-12-31',
+                    date_of_arrival: new Date().toISOString().split('T')[0],
+                    safety_class: 'flammable',
+                    location: 'Cabinet A1',
+                    ghs_symbols: ['GHS02']
+                };
+
+                const result = await chemicalCRUDService.addChemical(chemicalData);
+                
+                if (result.success && result.data?.id) {
+                    testData.chemicalId = result.data.id;
+                    section.className = 'test-section success';
+                    section.querySelector('.result').innerHTML = 
+                        `<span class="success-text">✅ Chemical added successfully!</span>
+                        <pre>${JSON.stringify(result, null, 2)}</pre>`;
+                    return true;
+                } else {
+                    throw new Error('Chemical add failed: ' + (result.error || 'No ID returned'));
+                }
+            } catch (error) {
+                section.className = 'test-section error';
+                section.querySelector('.result').innerHTML = 
+                    `<span class="error-text">❌ Error: ${error.message}</span>`;
+                testResults.failed++;
+                return false;
+            }
+        }
+
+        async function test2_VerifyAuditLog() {
+            const section = addResult('Test 2: Verify Audit Log for Add', 'running', 'Checking if audit log was created...');
+            
+            try {
+                const { supabase } = await importModules();
+                
+                const { data, error } = await supabase
+                    .from('audit_logs')
+                    .select('*')
+                    .eq('target', 'chemical')
+                    .order('created_at', { ascending: false })
+                    .limit(1);
+
+                if (error) throw error;
+                
+                if (data && data.length > 0) {
+                    section.className = 'test-section success';
+                    section.querySelector('.result').innerHTML = 
+                        `<span class="success-text">✅ Audit log found!</span>
+                        <pre>${JSON.stringify(data[0], null, 2)}</pre>`;
+                    return true;
+                } else {
+                    throw new Error('No audit log found for chemical add');
+                }
+            } catch (error) {
+                section.className = 'test-section error';
+                section.querySelector('.result').innerHTML = 
+                    `<span class="error-text">❌ Error: ${error.message}</span>`;
+                testResults.failed++;
+                return false;
+            }
+        }
+
+        async function test3_AddExpiredChemical() {
+            const section = addResult('Test 3: Add Expired Chemical', 'running', 'Adding a chemical with past expiration date...');
+            
+            try {
+                const { chemicalCRUDService } = await importModules();
+                
+                const expiredData = {
+                    name: 'Test Expired Acetone',
+                    batch_number: `TEST-EXPIRED-${Date.now()}`,
+                    brandname: 'Test Merck',
+                    volume_per_unit: 250,
+                    initial_quantity: 5,
+                    current_quantity: 5,
+                    expiration_date: '2023-01-01',
+                    date_of_arrival: '2022-12-01',
+                    safety_class: 'flammable',
+                    location: 'Cabinet B2',
+                    ghs_symbols: ['GHS02']
+                };
+
+                const result = await chemicalCRUDService.addChemical(expiredData);
+                
+                if (result.success && result.data?.id) {
+                    testData.expiredChemicalId = result.data.id;
+                    section.className = 'test-section success';
+                    section.querySelector('.result').innerHTML = 
+                        `<span class="success-text">✅ Expired chemical added successfully!</span>
+                        <span class="info-text">Is Expired: ${result.isExpired}</span>
+                        <pre>${JSON.stringify(result, null, 2)}</pre>`;
+                    return true;
+                } else {
+                    throw new Error('Expired chemical add failed: ' + (result.error || 'No ID returned'));
+                }
+            } catch (error) {
+                section.className = 'test-section error';
+                section.querySelector('.result').innerHTML = 
+                    `<span class="error-text">❌ Error: ${error.message}</span>`;
+                testResults.failed++;
+                return false;
+            }
+        }
+
+        async function test4_VerifyExpiredTable() {
+            const section = addResult('Test 4: Verify Expired Chemicals Table', 'running', 'Checking expired_chemicals table...');
+            
+            try {
+                const { supabase } = await importModules();
+                
+                if (!testData.expiredChemicalId) {
+                    throw new Error('No expired chemical ID from previous test');
+                }
+
+                const { data, error } = await supabase
+                    .from('expired_chemicals')
+                    .select('*')
+                    .eq('chemical_id', testData.expiredChemicalId);
+
+                if (error) {
+                    // Non-blocking: table might not exist or RLS might block
+                    section.className = 'test-section error';
+                    section.querySelector('.result').innerHTML = 
+                        `<span class="warning-text">⚠️ Could not verify expired_chemicals table: ${error.message}</span>
+                        <p>This is expected if RLS policies are not yet applied or table doesn't exist.</p>`;
+                    testResults.warnings++;
+                    return false;
+                }
+                
+                if (data && data.length > 0) {
+                    section.className = 'test-section success';
+                    section.querySelector('.result').innerHTML = 
+                        `<span class="success-text">✅ Expired chemical tracked in expired_chemicals table!</span>
+                        <pre>${JSON.stringify(data[0], null, 2)}</pre>`;
+                    return true;
+                } else {
+                    section.className = 'test-section error';
+                    section.querySelector('.result').innerHTML = 
+                        `<span class="warning-text">⚠️ No entry in expired_chemicals table (might be non-blocking)</span>`;
+                    testResults.warnings++;
+                    return false;
+                }
+            } catch (error) {
+                section.className = 'test-section error';
+                section.querySelector('.result').innerHTML = 
+                    `<span class="error-text">❌ Error: ${error.message}</span>`;
+                testResults.failed++;
+                return false;
+            }
+        }
+
+        async function test5_LogUsage() {
+            const section = addResult('Test 5: Log Chemical Usage', 'running', 'Logging usage with partial consumption...');
+            
+            try {
+                const { chemicalCRUDService } = await importModules();
+                
+                if (!testData.chemicalId) {
+                    throw new Error('No chemical ID from test 1');
+                }
+
+                const usageData = {
+                    quantity_used: 2,
+                    remaining_amount: 150,
+                    number_of_opened_bottles: 1,
+                    location: 'Lab Bench A',
+                    notes: 'Test usage for partial consumption'
+                };
+
+                const result = await chemicalCRUDService.logUsage(testData.chemicalId, usageData);
+                
+                if (result.success) {
+                    section.className = 'test-section success';
+                    section.querySelector('.result').innerHTML = 
+                        `<span class="success-text">✅ Usage logged successfully!</span>
+                        <span class="info-text">New quantity: ${result.updatedChemical?.current_quantity}</span>
+                        <pre>${JSON.stringify(result, null, 2)}</pre>`;
+                    return true;
+                } else {
+                    throw new Error('Usage log failed: ' + (result.error || 'Unknown error'));
+                }
+            } catch (error) {
+                section.className = 'test-section error';
+                section.querySelector('.result').innerHTML = 
+                    `<span class="error-text">❌ Error: ${error.message}</span>`;
+                testResults.failed++;
+                return false;
+            }
+        }
+
+        async function test6_VerifyUsageAudit() {
+            const section = addResult('Test 6: Verify Usage Audit Log', 'running', 'Checking if usage was audited...');
+            
+            try {
+                const { supabase } = await importModules();
+                
+                const { data, error } = await supabase
+                    .from('audit_logs')
+                    .select('*')
+                    .eq('target', 'chemical_usage')
+                    .order('created_at', { ascending: false })
+                    .limit(1);
+
+                if (error) throw error;
+                
+                if (data && data.length > 0) {
+                    section.className = 'test-section success';
+                    section.querySelector('.result').innerHTML = 
+                        `<span class="success-text">✅ Usage audit log found!</span>
+                        <pre>${JSON.stringify(data[0], null, 2)}</pre>`;
+                    return true;
+                } else {
+                    throw new Error('No audit log found for usage');
+                }
+            } catch (error) {
+                section.className = 'test-section error';
+                section.querySelector('.result').innerHTML = 
+                    `<span class="error-text">❌ Error: ${error.message}</span>`;
+                testResults.failed++;
+                return false;
+            }
+        }
+
+        async function test7_VerifyOpenedTable() {
+            const section = addResult('Test 7: Verify Opened Chemicals Table', 'running', 'Checking opened_chemicals table...');
+            
+            try {
+                const { supabase } = await importModules();
+                
+                if (!testData.chemicalId) {
+                    throw new Error('No chemical ID from test 1');
+                }
+
+                const { data, error } = await supabase
+                    .from('opened_chemicals')
+                    .select('*')
+                    .eq('chemical_id', testData.chemicalId);
+
+                if (error) {
+                    section.className = 'test-section error';
+                    section.querySelector('.result').innerHTML = 
+                        `<span class="warning-text">⚠️ Could not verify opened_chemicals table: ${error.message}</span>
+                        <p>This is expected if RLS policies are not yet applied.</p>`;
+                    testResults.warnings++;
+                    return false;
+                }
+                
+                if (data && data.length > 0) {
+                    section.className = 'test-section success';
+                    section.querySelector('.result').innerHTML = 
+                        `<span class="success-text">✅ Opened chemical tracked!</span>
+                        <pre>${JSON.stringify(data[0], null, 2)}</pre>`;
+                    return true;
+                } else {
+                    section.className = 'test-section error';
+                    section.querySelector('.result').innerHTML = 
+                        `<span class="warning-text">⚠️ No entry in opened_chemicals table (might be non-blocking)</span>`;
+                    testResults.warnings++;
+                    return false;
+                }
+            } catch (error) {
+                section.className = 'test-section error';
+                section.querySelector('.result').innerHTML = 
+                    `<span class="error-text">❌ Error: ${error.message}</span>`;
+                testResults.failed++;
+                return false;
+            }
+        }
+
+        async function test8_VerifyQuantityReduction() {
+            const section = addResult('Test 8: Verify Quantity Reduction', 'running', 'Checking if chemical quantity was reduced...');
+            
+            try {
+                const { supabase } = await importModules();
+                
+                if (!testData.chemicalId) {
+                    throw new Error('No chemical ID from test 1');
+                }
+
+                const { data, error } = await supabase
+                    .from('chemicals')
+                    .select('current_quantity, initial_quantity')
+                    .eq('id', testData.chemicalId)
+                    .single();
+
+                if (error) throw error;
+                
+                // Initial was 10, we used 2, should be 8 now
+                if (data.current_quantity === 8) {
+                    section.className = 'test-section success';
+                    section.querySelector('.result').innerHTML = 
+                        `<span class="success-text">✅ Quantity correctly reduced!</span>
+                        <p>Initial: ${data.initial_quantity}, Current: ${data.current_quantity}</p>`;
+                    return true;
+                } else {
+                    throw new Error(`Expected quantity 8, got ${data.current_quantity}`);
+                }
+            } catch (error) {
+                section.className = 'test-section error';
+                section.querySelector('.result').innerHTML = 
+                    `<span class="error-text">❌ Error: ${error.message}</span>`;
+                testResults.failed++;
+                return false;
+            }
+        }
+
+        window.runAllTests = async function() {
+            document.getElementById('runBtn').disabled = true;
+            document.getElementById('results').innerHTML = '';
+            document.getElementById('summary').style.display = 'none';
+            
+            testResults = { passed: 0, failed: 0, warnings: 0, startTime: Date.now() };
+            testData = { chemicalId: null, expiredChemicalId: null, usageLogId: null };
+
+            const tests = [
+                test1_AddNormalChemical,
+                test2_VerifyAuditLog,
+                test3_AddExpiredChemical,
+                test4_VerifyExpiredTable,
+                test5_LogUsage,
+                test6_VerifyUsageAudit,
+                test7_VerifyOpenedTable,
+                test8_VerifyQuantityReduction
+            ];
+
+            for (let i = 0; i < tests.length; i++) {
+                updateProgress(i, tests.length);
+                await tests[i]();
+                await new Promise(resolve => setTimeout(resolve, 500)); // Small delay between tests
+            }
+
+            updateProgress(tests.length, tests.length);
+
+            // Show summary
+            const duration = ((Date.now() - testResults.startTime) / 1000).toFixed(2);
+            document.getElementById('passedCount').textContent = testResults.passed;
+            document.getElementById('failedCount').textContent = testResults.failed;
+            document.getElementById('warningCount').textContent = testResults.warnings;
+            document.getElementById('duration').textContent = duration;
+            document.getElementById('summary').style.display = 'block';
+            
+            document.getElementById('runBtn').disabled = false;
+        };
+
+        window.clearResults = function() {
+            document.getElementById('results').innerHTML = '';
+            document.getElementById('summary').style.display = 'none';
+            document.getElementById('progressBar').style.width = '0%';
+            document.getElementById('progressBar').textContent = '0%';
+        };
+
+        // Auto-run on load
+        console.log('🧪 Test suite loaded. Click "Run All Tests" to start.');
+    </script>
+</body>
+</html>

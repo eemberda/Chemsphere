@@ -2,9 +2,9 @@
 import React, { useState, useEffect, useCallback, useContext } from 'react';
 import { Save, X, User, Calendar, FlaskConical, Microscope, MapPin } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { logChemicalUsage } from '../services/usageLogService';
+import { chemicalCRUDService } from '../backend/api/chemicalCRUD.service';
 import { DatabaseContext } from '../contexts/DatabaseContext';
-import { createChemical, updateChemicalQuantity } from '../services/chemicalService'; 
+
 
 // Constants
 const CHEMICAL_TYPES = [
@@ -202,38 +202,9 @@ const AddLogEntry = ({
     return true;
   };
 
-  const createOpenedChemicalEntry = async (originalChemical, chemUsage) => {
-    try {
-      // Build DB-ready payload for opened container using new schema
-      const newChemicalData = {
-        name: `${originalChemical.name} (Opened)`,
-        batch_number: `${originalChemical.batch_number}`,
-        brandname: originalChemical.brandname || originalChemical.brand || 'N/A',
-        // Represent the remaining content as this opened container's unit size
-        volume_per_unit: parseFloat(chemUsage.remaining_amount) || 0,
-        unit_measure: chemUsage.remaining_unit || originalChemical.unit_measure || 'mL',
-        initial_quantity: 1,
-        current_quantity: 1,
-        expiration_date: originalChemical.expiration_date,
-        date_of_arrival: new Date().toISOString().split('T')[0],
-        location: chemUsage.opened ? (chemUsage.remaining_location || 'Unknown') : 'Unknown',
-        ghs_symbols: originalChemical.ghs_symbols,
-        safety_class: originalChemical.safety_class,
-        physical_state: originalChemical.physical_state,
-        opened: true,
-        remaining_amount: parseFloat(chemUsage.remaining_amount) || 0,
-        parent_chemical_id: originalChemical.id
-      };
-
-      console.log('Creating opened chemical entry:', newChemicalData);
-      const newChemical = await createChemical(newChemicalData);
-      console.log('✅ Opened chemical created:', newChemical);
-
-      return newChemical;
-    } catch (error) {
-      console.error('❌ Error creating opened chemical entry:', error);
-      throw new Error('Failed to create opened chemical entry');
-    }
+  const createOpenedChemicalEntry = async () => {
+    // No-op: opened tracking handled by chemicalCRUDService.logUsage
+    return null;
   };
 
   const prepareUsageData = () => {
@@ -289,94 +260,37 @@ const AddLogEntry = ({
       // Execute all operations in background (don't await)
       (async () => {
         try {
-          // Step 1: Log the usage FIRST (this will update quantities via DB trigger or service)
-          console.log('📋 Logging usage...');
-          const createdLog = await logChemicalUsage(usageData);
-          console.log('✅ Usage logged', createdLog);
-
-          // Step 2: Manually update local chemical quantities to reflect usage immediately
-          console.log('📦 Updating local chemical quantities...');
-          formData.chemicals.forEach((chemUsage) => {
-            const originalChemical = chemicals.find(c => c.id === chemUsage.chemical_id);
-            if (originalChemical) {
-              const quantityUsed = parseInt(chemUsage.quantity) || 0;
-              const currentQty = parseInt(originalChemical.current_quantity) || 0;
-              const newQuantity = Math.max(0, currentQty - quantityUsed);
-              console.log(`Local update: ${originalChemical.name}: ${currentQty} - ${quantityUsed} = ${newQuantity}`);
-            }
-          });
-          console.log('✅ Local quantities updated');
-
-          // Step 3: For each opened container, create an opened chemical entry
-          try {
-            const openedToCreate = formData.chemicals.filter(c => c.opened && c.remaining_amount);
-            for (const chemUsage of openedToCreate) {
-              const originalChemical = chemicals.find(c => c.id === chemUsage.chemical_id);
-              if (originalChemical) {
-                await createOpenedChemicalEntry(originalChemical, chemUsage);
-              }
-            }
-          } catch (openedErr) {
-            console.error('Failed creating opened chemicals:', openedErr);
-          }
-
-          // Replace optimistic log in context (if present) or add if missing
-          try {
-            if (createdLog) {
-              console.log('🔄 Replacing optimistic log with real log:', createdLog);
-              setUsageLogs(prev => {
-                console.log('📊 Current usage logs before replacement:', prev.length);
-                
-                // Remove ONLY temp items that match this log (by date + user_name)
-                const withoutMatchingTemp = prev.filter(log => {
-                  // Always keep non-temp items (real items from DB)
-                  if (!log.id || typeof log.id !== 'string' || !log.id.startsWith('temp-')) {
-                    return true;
-                  }
-                  // Remove temp items that match
-                  const shouldRemove = (log.date === createdLog.date || log.date === optimisticLog.date) && 
-                                      (log.user_name === createdLog.user_name || log.user_name === optimisticLog.user_name);
-                  if (shouldRemove) {
-                    console.log('🗑️ Removing temp log:', log.id);
-                  }
-                  return !shouldRemove;
-                });
-                
-                console.log('📊 After removing temp logs:', withoutMatchingTemp.length);
-                
-                // Check if the real item already exists (from real-time subscription)
-                const realLogExists = withoutMatchingTemp.some(l => l.id === createdLog.id);
-                console.log('✅ Real log exists from real-time?', realLogExists);
-                
-                // If real log doesn't exist yet, add it from API response
-                if (!realLogExists) {
-                  console.log('➕ Adding real log from API response');
-                  return [createdLog, ...withoutMatchingTemp];
-                }
-                
-                // Real log already exists from real-time, just return the cleaned list
-                console.log('✓ Real log already in list from real-time');
-                return withoutMatchingTemp;
-              });
-            }
-          } catch (err) {
-            console.error('Error integrating created log into context:', err);
-          }
-
-          // Add audit log
-          if (addAuditLog && createdLog) {
-            addAuditLog({
-              type: 'usage_log',
-              action: 'add',
-              item_name: `Usage Log by ${formData.userName}`,
-              user_role: userRole,
-              user_name: formData.userName,
-              details: {
-                chemicalsUsed: formData.chemicals.length,
-                equipmentUsed: formData.equipment_ids.length,
-                date: formData.date
-              }
+          console.log('📋 Logging usage via CRUD service...');
+          for (const chemUsage of formData.chemicals) {
+            await chemicalCRUDService.logUsage(chemUsage.chemical_id, {
+              quantity_used: chemUsage.quantity,
+              remaining_amount: chemUsage.opened ? (parseFloat(chemUsage.remaining_amount) || 0) : 0,
+              number_of_opened_bottles: chemUsage.opened ? 1 : 0,
+              location: undefined,
+              notes: formData.notes || undefined
             });
+          }
+
+          // Optional: record equipment usage in audit logs
+          try {
+            if (formData.equipment_ids && formData.equipment_ids.length > 0) {
+              const { supabase } = await import('../lib/supabase/supabaseClient.js');
+              const { data: { user } } = await supabase.auth.getUser();
+              await supabase.from('audit_logs').insert([{
+                user_id: user?.id || null,
+                action: 'INSERT',
+                target: 'equipment_usage',
+                metadata: {
+                  equipment_ids: formData.equipment_ids,
+                  user_name: formData.userName,
+                  quick_details: `Equipment used: ${formData.equipment_ids.length}`,
+                  timestamp: new Date().toISOString()
+                },
+                created_at: new Date().toISOString()
+              }]);
+            }
+          } catch (eqAuditErr) {
+            console.warn('Equipment usage audit failed:', eqAuditErr?.message || eqAuditErr);
           }
 
           console.log('🎉 Log entry created successfully!');

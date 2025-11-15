@@ -21,6 +21,7 @@ import RouteGuard from './components/RouteGuard';
 import Unauthorized from './pages/Unauthorized';
 import VerificationPending from './components/VerificationPending';
 import OpenedChemicals from './components/OpenedChemicals';
+import TestCRUD from './components/TestCRUD';
 
 // AuthCallback component for handling OAuth redirects
 function AuthCallback() {
@@ -393,6 +394,15 @@ function App() {
               />
 
               <Route path="/unauthorized" element={<Unauthorized />} />
+              
+              <Route 
+                path="/test-crud" 
+                element={
+                  <ProtectedRoute>
+                    <TestCRUD />
+                  </ProtectedRoute>
+                } 
+              />
               
               {/* Default route - use ProtectedRoute logic */}
               <Route 

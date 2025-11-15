@@ -383,21 +383,17 @@ const DetailView = ({
         setEditing(false);
         
         // Update in background
-        updatedItem = await apiUpdateChemical(selectedItem.id, cleanData);
-        console.log('✅ Chemical update response:', updatedItem);
+        const result = await apiUpdateChemical(selectedItem.id, cleanData);
+        console.log('✅ Chemical update response:', result);
         
-        if (!updatedItem?.id) {
+        if (!result.success || !result.data?.id) {
           throw new Error('Failed to update chemical: Invalid response from server');
         }
         
-        auditData = {
-          type: 'chemical',
-          action: 'update',
-          itemName: updatedItem.name,
-          user_role: userRole,  
-          user_name: getUserDisplayName(user) || 'System',            
-          details: { batchNumber: updatedItem.batch_number }
-        };
+        updatedItem = result.data;
+        
+        // Note: Audit logging is handled by the service automatically
+        auditData = null;
       } else {
         console.log('🔧 Updating equipment...');
         
@@ -412,25 +408,17 @@ const DetailView = ({
         setEditing(false);
         
         // Update in background
-        updatedItem = await apiUpdateEquipment(selectedItem.id, cleanData);
-        console.log('✅ Equipment update response:', updatedItem);
+        const result = await apiUpdateEquipment(selectedItem.id, cleanData);
+        console.log('✅ Equipment update response:', result);
         
-        if (!updatedItem) {
-          throw new Error('Failed to update equipment: Empty response from server');
+        if (!result.success || !result.data) {
+          throw new Error('Failed to update equipment: Invalid response from server');
         }
         
-        auditData = {
-          type: 'equipment',
-          action: 'update',
-          itemName: updatedItem.name || selectedItem.name,
-          user_role: userRole,  
-          user_name: getUserDisplayName(user) || 'System',            
-          details: { 
-            model: updatedItem.model,
-            serial_id: updatedItem.serial_id,
-            status: updatedItem.status
-          }        
-        };
+        updatedItem = result.data;
+        
+        // Note: Audit logging is handled by the service automatically
+        auditData = null;
       }
 
       // Add audit log
@@ -459,6 +447,15 @@ const DetailView = ({
       let auditData;
 
       if (isChemical) {
+        // Delete chemical (will handle audit internally)
+        const result = await apiDeleteChemical(selectedItem.id);
+        
+        if (!result.success) {
+          throw new Error('Failed to delete chemical');
+        }
+        
+        console.log('✅ Chemical deleted:', result.deletedChemical);
+        
         // Optimistically remove from UI
         if (setChemicals) {
           setChemicals(prev => prev.filter(chem => chem.id !== selectedItem.id));
@@ -467,18 +464,20 @@ const DetailView = ({
         // Navigate back immediately
         setCurrentView('chemicals');
         
-        // Delete in background
-        await apiDeleteChemical(selectedItem.id);
-        
-        auditData = {
-          type: 'chemical',
-          action: 'delete',
-          item_name: selectedItem.name,
-          user_role: userRole,         
-          user_name: getUserDisplayName(user) || 'System', 
-          details: { batchNumber: selectedItem.batch_number }
-        };
+        // Note: Audit logging is handled by the service automatically
+        auditData = null;
       } else {
+        // Delete equipment (will handle audit internally)
+        console.log('[deleteEquipment] Starting deletion for ID:', selectedItem.id);
+        const result = await apiDeleteEquipment(selectedItem.id);
+        console.log('[deleteEquipment] Result:', result);
+        
+        if (!result || !result.success) {
+          throw new Error(result?.error || 'Failed to delete equipment');
+        }
+        
+        console.log('✅ Equipment deleted:', result.deletedEquipment);
+        
         // Optimistically remove from UI
         if (setEquipment) {
           setEquipment(prev => prev.filter(eq => eq.id !== selectedItem.id));
@@ -487,20 +486,11 @@ const DetailView = ({
         // Navigate back immediately
         setCurrentView('equipment');
         
-        // Delete in background
-        await apiDeleteEquipment(selectedItem.id);
-        
-        auditData = {
-          type: 'equipment',
-          action: 'delete',
-          item_name: selectedItem.name,
-          user_role: userRole,         
-          user_name: getUserDisplayName(user) || 'System', 
-          details: { serialId: selectedItem.serial_id }
-        };
+        // Note: Audit logging is handled by the service automatically
+        auditData = null;
       }
 
-      // Add audit log
+      // Add audit log (only if auditData is set - services handle their own audit now)
       if (addAuditLog && auditData) {
         addAuditLog(auditData);
       }

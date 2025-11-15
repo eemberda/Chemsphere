@@ -67,22 +67,15 @@ const LogUsageDetailView = ({ selectedLog, setCurrentView, userRole }) => {
       setEditing(false);
       
       // Update in background
-      await updateChemicalUsageLog(selectedLog.id, updateData);
+      const result = await updateChemicalUsageLog(selectedLog.id, updateData);
 
-      // Add audit log
-      if (addAuditLog) {
-        addAuditLog({
-          type: 'usage_log',
-          action: 'update',
-          item_name: `Usage Log by ${selectedLog.user_name}`,
-          user_role: userRole,
-          user_name: authUser?.user_metadata?.name || 'System',
-          details: {
-            logId: selectedLog.id,
-            date: selectedLog.date
-          }
-        });
+      if (!result.success) {
+        throw new Error('Failed to update usage log');
       }
+
+      console.log('✅ Usage log updated:', result.data);
+
+      // Note: Audit logging is handled by the service automatically
 
     } catch (error) {
       console.error('Error updating log:', error);
@@ -108,36 +101,29 @@ const LogUsageDetailView = ({ selectedLog, setCurrentView, userRole }) => {
       
       console.log('Deleting log entry:', selectedLog.id);
       
-      // Optimistically remove from UI
-      if (setUsageLogs) {
-        setUsageLogs(prev => prev.filter(log => log.id !== selectedLog.id));
+        // Delete first (don't navigate away yet)
+      const result = await deleteChemicalUsageLog(selectedLog.id);
+        console.log('[deleteUsageLog] Result:', result);
+      
+        if (!result || !result.success) {
+          throw new Error(result?.error || 'Failed to delete usage log');
       }
+
+      console.log('✅ Usage log deleted, restored', result.restoredChemicals, 'chemical(s)');
       
-      // Navigate back immediately
-      setCurrentView('log-usage');
+        // Optimistically remove from UI after successful delete
+        if (setUsageLogs) {
+          setUsageLogs(prev => prev.filter(log => log.id !== selectedLog.id));
+        }
       
-      // Delete in background
-      await deleteChemicalUsageLog(selectedLog.id);
+        // Navigate back after successful deletion
+        setCurrentView('log-usage');
       
-      // Add audit log
-      if (addAuditLog) {
-        addAuditLog({
-          type: 'usage_log',
-          action: 'delete',
-          item_name: `Usage Log by ${selectedLog.user_name}`,
-          user_role: userRole,
-          user_name: authUser?.user_metadata?.name || 'System',
-          details: {
-            logId: selectedLog.id,
-            date: selectedLog.date
-          }
-        });
-      }
-      
+      // Note: Audit logging is handled by the service automatically
       console.log('Log entry deleted successfully');
     } catch (error) {
       console.error('Error deleting log:', error);
-      setError('Failed to delete log. Please try again.');
+        setError(`Failed to delete log: ${error.message}. Please try again.`);
       
       // If there's an error, the real-time subscription will restore the correct state
     } finally {

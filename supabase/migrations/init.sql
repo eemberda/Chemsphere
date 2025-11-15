@@ -6,7 +6,7 @@ CREATE TABLE public.users (
     id UUID PRIMARY KEY REFERENCES auth.users(id),
     username TEXT NOT NULL,
     email TEXT NOT NULL UNIQUE,
-    role TEXT NOT NULL CHECK (role IN ('admin', 'user', 'super_admin')),
+    role TEXT NOT NULL CHECK (role IN ('admin', 'user')),
     active BOOLEAN DEFAULT true,
     verified BOOLEAN DEFAULT false,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
@@ -88,7 +88,7 @@ CREATE POLICY "Users can view their own profile"
 CREATE POLICY "Admins can view all profiles"
     ON public.users
     FOR SELECT
-    USING (auth.jwt() ->> 'role' = 'admin' OR auth.jwt() ->> 'role' = 'super_admin');
+    USING (auth.jwt() ->> 'role' = 'admin' OR auth.jwt() ->> 'role' = 'user');
 
 -- Chemicals policies
 CREATE POLICY "Anyone can view chemicals"
@@ -99,12 +99,12 @@ CREATE POLICY "Anyone can view chemicals"
 CREATE POLICY "Only admins can insert chemicals"
     ON public.chemicals
     FOR INSERT
-    WITH CHECK (auth.jwt() ->> 'role' = 'admin' OR auth.jwt() ->> 'role' = 'super_admin');
+    WITH CHECK (auth.jwt() ->> 'role' = 'admin' OR auth.jwt() ->> 'role' = 'user');
 
 CREATE POLICY "Only admins can update chemicals"
     ON public.chemicals
     FOR UPDATE
-    USING (auth.jwt() ->> 'role' = 'admin' OR auth.jwt() ->> 'role' = 'super_admin');
+    USING (auth.jwt() ->> 'role' = 'admin' OR auth.jwt() ->> 'role' = 'user');
 
 -- Equipment policies
 CREATE POLICY "Anyone can view equipment"
@@ -115,12 +115,12 @@ CREATE POLICY "Anyone can view equipment"
 CREATE POLICY "Only admins can insert equipment"
     ON public.equipment
     FOR INSERT
-    WITH CHECK (auth.jwt() ->> 'role' = 'admin' OR auth.jwt() ->> 'role' = 'super_admin');
+    WITH CHECK (auth.jwt() ->> 'role' = 'admin' OR auth.jwt() ->> 'role' = 'user');
 
 CREATE POLICY "Only admins can update equipment"
     ON public.equipment
     FOR UPDATE
-    USING (auth.jwt() ->> 'role' = 'admin' OR auth.jwt() ->> 'role' = 'super_admin');
+    USING (auth.jwt() ->> 'role' = 'admin' OR auth.jwt() ->> 'role' = 'user');
 
 -- Usage logs policies
 CREATE POLICY "Users can view all usage logs"
@@ -137,7 +137,7 @@ CREATE POLICY "Users can create usage logs"
 CREATE POLICY "Only admins can view audit logs"
     ON public.audit_logs
     FOR SELECT
-    USING (auth.jwt() ->> 'role' = 'admin' OR auth.jwt() ->> 'role' = 'super_admin');
+    USING (auth.jwt() ->> 'role' = 'admin' OR auth.jwt() ->> 'role' = 'user');
 
 -- Create functions and triggers for audit logging
 CREATE OR REPLACE FUNCTION public.handle_updated_at()

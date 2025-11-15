@@ -13,6 +13,8 @@ export const auditService = {
 
   async create(log) {
     try {
+      console.log('🔄 [auditService.create] Creating audit log:', log);
+
       // Get current user session
       const { data: { user } } = await supabase.auth.getUser();
       const { data: userProfile } = await supabase
@@ -21,28 +23,23 @@ export const auditService = {
         .eq('id', user?.id)
         .single();
 
-      // Define valid audit actions based on your enum
-      const validActions = [
-        'CREATE', 'UPDATE', 'DELETE', 'VIEW', 'LOGIN', 'LOGOUT',
-        'VERIFY_USER', 'UPDATE_USER_ROLE', 'ACTIVATE_USER', 'DEACTIVATE_USER', 'DELETE_USER',
-        'FLAG_USER_FOR_DELETION'
-      ];
-
-      // Validate and fallback action if needed
-      const action = validActions.includes(log.action) ? log.action : 'UPDATE';
-
-      // Map the log data to match your table structure
+      // Correct schema: user_id, action, target, metadata, created_at
       const auditData = {
-        type: 'user_management', // or determine type from action
-        action: action,
-        item_name: log.target || 'User',
-        user_role: userProfile?.role || 'user',
-        user_name: userProfile?.username || 'System',
-        details: log.metadata || {},
-        timestamp: new Date().toISOString()
+        user_id: user?.id || null,
+        action: log.action || 'UPDATE', // INSERT, UPDATE, DELETE, etc.
+        target: log.target || 'system', // chemical, equipment, user, etc.
+        metadata: {
+          ...(log.metadata || {}),
+          user_name: userProfile?.username || log.user_name || 'System',
+          user_role: userProfile?.role || log.user_role || 'user',
+          item_name: log.item_name || log.target,
+          quick_details: log.quick_details || '',
+          timestamp: new Date().toISOString()
+        },
+        created_at: new Date().toISOString()
       };
 
-      console.log('Inserting audit log:', auditData);
+      console.log('📋 [auditService.create] Inserting audit log:', auditData);
 
       const { data, error } = await supabase
         .from('audit_logs')
@@ -51,13 +48,15 @@ export const auditService = {
         .single();
       
       if (error) {
-        console.error('Audit log insertion error:', error);
+        console.error('❌ [auditService.create] Audit log insertion error:', error);
         // Log the error but don't break the application
         return null;
       }
+
+      console.log('✅ [auditService.create] Audit log created successfully');
       return data;
     } catch (error) {
-      console.error('Audit service error:', error);
+      console.error('❌ [auditService.create] Error:', error);
       // Don't throw error to prevent breaking user operations
       return null;
     }

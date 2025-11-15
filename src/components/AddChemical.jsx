@@ -1,9 +1,8 @@
 import React, { useState, useContext } from 'react';
 import { ChevronLeft, FlaskConical } from 'lucide-react';
 import Autocomplete from './Autocomplete';
-import { createChemical } from '../services/api';
+import { chemicalCRUDService } from '../backend/api/chemicalCRUD.service';
 import { DatabaseContext } from '../contexts/DatabaseContext';
-import { useAuth } from '../contexts/AuthContext';
 
 const LOCATION_OPTIONS = [
   { value: 'flammable', label: 'Flammable', color: 'red', safetyClass: 'flammable' },
@@ -15,13 +14,10 @@ const LOCATION_OPTIONS = [
 
 const AddChemical = ({ 
   setCurrentView, 
-  userRole, 
   isModal, 
-  onClose, 
-  loading 
+  onClose 
 }) => {
-  const { chemicals, setChemicals, addAuditLog } = useContext(DatabaseContext);
-  const { user } = useAuth();
+  const { chemicals, setChemicals } = useContext(DatabaseContext);
   const [formData, setFormData] = useState({
     name: '',
     batch_number: '',
@@ -125,10 +121,14 @@ const AddChemical = ({
       const chemicalData = {
         name: formData.name,
         batch_number: formData.batch_number,
-        brandname: formData.brand?.trim() || 'N/A', // Database column is 'brandname'
-        volume_per_unit: vol, // Database column is 'volume_per_unit' (numeric only)
+        brandname: formData.brand?.trim() || 'N/A',
+        physical_state: formData.physical_state || 'liquid',
+        unit_value: vol,
+        unit_measure: formData.unit_measure,
+        volume_per_unit: vol,
         initial_quantity: initialQty,
         current_quantity: currentQty,
+        low_stock_threshold: parseInt(formData.low_stock_threshold) || 10,
         expiration_date: formData.expiration_date,
         date_of_arrival: formData.date_of_arrival,
         safety_class: mappedSafety,
@@ -136,39 +136,33 @@ const AddChemical = ({
         ghs_symbols: formData.ghs_symbols
       };
 
-      // Make API call FIRST (with timeout to avoid hanging UI)
-      console.log('🔄 Sending to database (chemicals):', chemicalData);
+      // Use new CRUD service; UI will be updated inside service callback on success
+      console.log('🔄 Adding chemical via CRUD service:', chemicalData);
 
-      const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Database insert timeout - please check your connection')), 10000)
+      const result = await chemicalCRUDService.addChemical(
+        chemicalData,
+        (chemicalId, normalizedData) => {
+          // Immediate UI update only when service succeeds (it calls this inside try)
+          setChemicals(prev => {
+            if (prev.some(c => c.id === normalizedData.id)) return prev;
+            return [normalizedData, ...prev];
+          });
+        }
       );
 
-      const newChemical = await Promise.race([
-        createChemical(chemicalData),
-        timeoutPromise
-      ]);
-      console.log('✅ Chemical created successfully:', newChemical);
+      // Guard: handle DB failure gracefully
+      if (!result?.success) {
+        throw new Error(result?.error || 'Failed to add chemical');
+      }
 
-      // Immediately add to state (don't wait for realtime)
-      console.log('➕ Adding chemical to state immediately');
-      setChemicals(prev => {
-        console.log('Current chemicals count:', prev.length);
-        const exists = prev.some(chem => chem.id === newChemical.id);
-        if (exists) {
-          console.log('⚠️ Chemical already exists, not adding');
-          return prev;
-        }
-        const newState = [newChemical, ...prev];
-        console.log('✅ New chemicals count:', newState.length);
-        return newState;
-      });
+      console.log('✅ Chemical operation complete:', result);
 
       // Reset form immediately
       setFormData({
         name: '',
         batch_number: '',
         brand: '',
-        physical_state: 'liquid',
+        physical_state: '',
         unit_value: '',
         unit_measure: '',
         initial_quantity: '',
@@ -188,22 +182,7 @@ const AddChemical = ({
         setCurrentView('chemicals');
       }
 
-      // Add audit log
-      if (addAuditLog) {
-        addAuditLog({
-          type: 'chemical',
-          action: 'add',
-          item_name: newChemical.name,
-          user_role: userRole,
-          user_name: user?.user_metadata?.name || 'System',
-          details: {
-            batchNumber: newChemical.batchNumber,
-            quantity: newChemical.initialQuantity,
-            location: newChemical.location,
-          }
-        });
-      }
-
+      // Note: Audit logging is handled by the CRUD service automatically
       console.log('🎉 Chemical added successfully!');
 
     } catch (error) {
@@ -486,7 +465,7 @@ const AddChemical = ({
             <button
               type="submit"
               className="form-button"
-              disabled={apiLoading || loading}
+              disabled={apiLoading}
             >
               {apiLoading ? 'Adding...' : 'Add Chemical'}
             </button>

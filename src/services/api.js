@@ -2,6 +2,18 @@
 import { supabase } from '../lib/supabase/supabaseClient';
 import { normalizeGhsSymbols } from '../utils/helpers';
 
+// Import services with proper CRUD and audit logging
+import { 
+  updateChemical as updateChemicalService, 
+  deleteChemical as deleteChemicalService,
+  createChemical as createChemicalService 
+} from './chemicalService';
+import { 
+  updateEquipment as updateEquipmentService, 
+  deleteEquipment as deleteEquipmentService,
+  createEquipment as createEquipmentService 
+} from './equipmentService';
+
 // Recursive helper to normalize DB records (snake_case) to camelCase for frontend
 const normalizeRecord = (input) => {
   if (input === null || input === undefined) return input;
@@ -57,52 +69,10 @@ export const getChemical = async (id) => {
   return normalizeRecord(data);
 };
 
-export const createChemical = async (data) => {
-  console.log('Creating chemical with data:', data);
-  const { data: newChemical, error } = await supabase
-    .from('chemicals')
-    .insert([data])
-    .select()
-    .single();
-  console.log('Supabase response (chemical):', { data: newChemical, error });
-  if (error) {
-    console.error('Supabase insert error (chemicals):', error);
-    throw new Error(error.message || error.details || 'Insert failed');
-  }
-  if (!newChemical) {
-    throw new Error('No data returned from insert');
-  }
-  return normalizeRecord(newChemical); // normalize to camelCase for frontend
-};
-
-export const updateChemical = async (id, data) => {
-  // Convert camelCase to snake_case for database
-  const dbData = toSnakeCase(data);
-  
-  const { data: updatedChemical, error } = await supabase
-    .from('chemicals')
-    .update(dbData)
-    .eq('id', id)
-    .select()
-    .single();
-    
-  if (error) {
-    console.error('Error updating chemical:', error);
-    throw error;
-  }
-  
-  return normalizeRecord(updatedChemical);
-};
-
-export const deleteChemical = async (id) => {
-  const { error } = await supabase
-    .from('chemicals')
-    .delete()
-    .eq('id', id);
-    
-  if (error) throw error;
-  return true;
-};
+// Re-export service functions with proper CRUD and audit logging
+export const createChemical = createChemicalService;
+export const updateChemical = updateChemicalService;
+export const deleteChemical = deleteChemicalService;
 
 // Equipment API
 export const getEquipment = async () => {
@@ -152,40 +122,9 @@ export const createEquipment = async (data) => {
   return newEquipment; // return snake_case
 };
 
-export const updateEquipment = async (id, data) => {
-  // Convert camelCase to snake_case for database
-  const dbData = toSnakeCase(data);
-  
-  console.log('🔧 Updating equipment:', { id, originalData: data, dbData });
-  
-  const { data: updatedEquipment, error } = await supabase
-    .from('equipment')
-    .update(dbData)
-    .eq('id', id)
-    .select()
-    .single();
-    
-  if (error) {
-    console.error('❌ Error updating equipment:', error);
-    throw error;
-  }
-  
-  console.log('✅ Equipment update successful:', updatedEquipment);
-  
-  const result = normalizeRecord(updatedEquipment);
-  console.log('🔄 Converted result for frontend:', result);
-  return result;
-};
-
-export const deleteEquipment = async (id) => {
-  const { error } = await supabase
-    .from('equipment')
-    .delete()
-    .eq('id', id);
-    
-  if (error) throw error;
-  return true;
-};
+// Re-export equipment service functions with proper CRUD and audit logging
+export const updateEquipment = updateEquipmentService;
+export const deleteEquipment = deleteEquipmentService;
 
 
 

@@ -428,8 +428,7 @@ const DetailView = ({
           details: { 
             model: updatedItem.model,
             serial_id: updatedItem.serial_id,
-            status: updatedItem.status,
-            condition: updatedItem.equipment_condition
+            status: updatedItem.status
           }        
         };
       }
@@ -778,25 +777,7 @@ const DetailView = ({
           )}
         </div>
         
-        {/* Condition */}
-        <div className="detail-property">
-          <span className="property-label">Condition:</span>
-          {editing ? (
-            <select
-              name="equipment_condition"
-              value={equipmentItem.equipment_condition || ''}
-              onChange={handleInputChange}
-              className="form-select"
-              disabled={loading}
-            >
-              <option value="Good">Good</option>
-              <option value="Needs Repair">Needs Repair</option>
-              <option value="Broken">Broken</option>
-            </select>
-          ) : (
-            <span className="property-value">{equipmentItem.equipment_condition}</span>
-          )}
-        </div>
+        {/* Condition removed: use Status only to reduce redundancy */}
       </div>
     );
   };

@@ -22,19 +22,57 @@ const deepEqual = (a, b) => {
   }
 };
 
-// Normalize keys from snake_case to camelCase recursively for realtime payloads
-const normalizeRecord = (input) => {
-  if (input === null || input === undefined) return input;
-  if (Array.isArray(input)) return input.map(item => normalizeRecord(item));
-  if (typeof input !== 'object') return input;
-
-  const result = {};
-  for (const [key, value] of Object.entries(input)) {
-    const camelKey = key.replace(/_([a-z])/g, (g) => g[1].toUpperCase());
-    result[camelKey] = normalizeRecord(value);
-  }
-  return result;
+// Helper to normalize chemical data from DB (brandname → brand, volume_per_unit → unit with measure)
+const normalizeChemical = (chem) => {
+  if (!chem) return chem;
+  const measure = chem.unit_measure || chem.unitMeasure || 'mL';
+  const volPerUnit = chem.volume_per_unit ?? chem.volumePerUnit;
+  
+  return {
+    // snake_case (for DB compatibility)
+    id: chem.id,
+    name: chem.name,
+    batch_number: chem.batch_number || chem.batchNumber,
+    brandname: chem.brandname || chem.brand || 'N/A',
+    physical_state: chem.physical_state || chem.physicalState || 'liquid',
+    volume_per_unit: volPerUnit,
+    unit_measure: measure,
+    initial_quantity: chem.initial_quantity ?? chem.initialQuantity ?? 0,
+    current_quantity: chem.current_quantity ?? chem.currentQuantity ?? 0,
+    low_stock_threshold: chem.low_stock_threshold ?? chem.lowStockThreshold ?? 5,
+    expiration_date: chem.expiration_date || chem.expirationDate,
+    date_of_arrival: chem.date_of_arrival || chem.dateOfArrival,
+    safety_class: chem.safety_class || chem.safetyClass,
+    location: chem.location || 'Unknown',
+    ghs_symbols: chem.ghs_symbols || chem.ghsSymbols || [],
+    opened: chem.opened || false,
+    remaining_amount: chem.remaining_amount ?? chem.remainingAmount,
+    parent_chemical_id: chem.parent_chemical_id || chem.parentChemicalId,
+    created_at: chem.created_at || chem.createdAt,
+    updated_at: chem.updated_at || chem.updatedAt,
+    
+    // camelCase (for frontend compatibility)
+    batchNumber: chem.batch_number || chem.batchNumber,
+    brand: chem.brandname || chem.brand || 'N/A',
+    physicalState: chem.physical_state || chem.physicalState || 'liquid',
+    volumePerUnit: volPerUnit,
+    unitMeasure: measure,
+    unit: volPerUnit != null ? `${volPerUnit}${measure}` : chem.unit,
+    initialQuantity: chem.initial_quantity ?? chem.initialQuantity ?? 0,
+    currentQuantity: chem.current_quantity ?? chem.currentQuantity ?? 0,
+    lowStockThreshold: chem.low_stock_threshold ?? chem.lowStockThreshold ?? 5,
+    expirationDate: chem.expiration_date || chem.expirationDate,
+    dateOfArrival: chem.date_of_arrival || chem.dateOfArrival,
+    safetyClass: chem.safety_class || chem.safetyClass,
+    ghsSymbols: chem.ghs_symbols || chem.ghsSymbols || [],
+    remainingAmount: chem.remaining_amount ?? chem.remainingAmount,
+    parentChemicalId: chem.parent_chemical_id || chem.parentChemicalId,
+    createdAt: chem.created_at || chem.createdAt,
+    updatedAt: chem.updated_at || chem.updatedAt
+  };
 };
+
+// Note: Keep records in snake_case to match existing components
 
 export function DatabaseProvider({ children }) {
   const [chemicals, setChemicals] = useState([]);
@@ -157,27 +195,29 @@ export function DatabaseProvider({ children }) {
         let result = [...prev];
 
         for (const { type, payload } of updates) {
-          const newRec = payload.new ? normalizeRecord(payload.new) : null;
-          const oldRec = payload.old ? normalizeRecord(payload.old) : null;
+          const newRec = payload.new || null;
+          const oldRec = payload.old || null;
 
           if (type === 'INSERT') {
             console.log('➕ INSERT chemical:', newRec?.id, newRec?.name);
-            if (!result.some(r => r.id === newRec.id)) {
-              result = [newRec, ...result];
+            const normalized = normalizeChemical(newRec);
+            if (!result.some(r => r.id === normalized.id)) {
+              result = [normalized, ...result];
               console.log('✅ Chemical added to state');
             } else {
               console.log('⚠️ Chemical already exists in state, skipping');
             }
           } else if (type === 'UPDATE') {
             console.log('📝 UPDATE chemical:', newRec?.id, newRec?.name);
-            const idx = result.findIndex(r => r.id === newRec.id);
+            const normalized = normalizeChemical(newRec);
+            const idx = result.findIndex(r => r.id === normalized.id);
             if (idx !== -1) {
-              if (!deepEqual(result[idx], newRec)) {
-                result[idx] = newRec;
+              if (!deepEqual(result[idx], normalized)) {
+                result[idx] = normalized;
                 console.log('✅ Chemical updated in state');
               }
             } else {
-              result = [newRec, ...result];
+              result = [normalized, ...result];
               console.log('✅ Chemical added to state (was missing)');
             }
           } else if (type === 'DELETE') {
@@ -252,8 +292,8 @@ export function DatabaseProvider({ children }) {
         let result = [...prev];
 
         for (const { type, payload } of updates) {
-          const newRec = payload.new ? normalizeRecord(payload.new) : null;
-          const oldRec = payload.old ? normalizeRecord(payload.old) : null;
+          const newRec = payload.new || null;
+          const oldRec = payload.old || null;
 
           if (type === 'INSERT') {
             console.log('➕ INSERT equipment:', newRec?.id, newRec?.name);
@@ -345,8 +385,8 @@ export function DatabaseProvider({ children }) {
         let result = [...prev];
 
         for (const { type, payload } of updates) {
-          const newRec = payload.new ? normalizeRecord(payload.new) : null;
-          const oldRec = payload.old ? normalizeRecord(payload.old) : null;
+          const newRec = payload.new || null;
+          const oldRec = payload.old || null;
 
           if (type === 'INSERT') {
             if (!result.some(r => r.id === newRec.id)) {
@@ -425,8 +465,8 @@ export function DatabaseProvider({ children }) {
         let result = [...prev];
 
         for (const { type, payload } of updates) {
-          const newRec = payload.new ? normalizeRecord(payload.new) : null;
-          const oldRec = payload.old ? normalizeRecord(payload.old) : null;
+          const newRec = payload.new || null;
+          const oldRec = payload.old || null;
 
           if (type === 'INSERT') {
             if (!result.some(r => r.id === newRec.id)) {

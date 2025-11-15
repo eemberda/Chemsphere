@@ -1,11 +1,12 @@
 // src/components/LogChemicalUsage.jsx
 import React, { useState, useEffect, useContext } from 'react';
-import { Search, Plus, Download, Upload, ArrowUp, ArrowDown, Calendar, User, FlaskConical, Microscope, MapPin } from 'lucide-react';
+import { Search, Plus, Download, ArrowUp, ArrowDown, Calendar, User, FlaskConical, Microscope, MapPin } from 'lucide-react';
 import { DatabaseContext } from '../contexts/DatabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 import AddLogEntry from './AddLogEntry';
 import Modal from './Modal';
 import { exportToCSV } from '../utils/helpers';
+import { generateUsageReportPDF } from '../services/pdfService';
 
 const LogChemicalUsage = ({ setCurrentView, userRole, onViewLogDetail }) => {
   const { chemicals, equipment, usageLogs, setUsageLogs, loading: contextLoading } = useContext(DatabaseContext);
@@ -85,17 +86,32 @@ const LogChemicalUsage = ({ setCurrentView, userRole, onViewLogDetail }) => {
       'Log ID': log.id,
       'User': log.userName || log.user_name,
       'Date': new Date(log.date).toLocaleDateString(),
-      'Time': new Date(log.date).toLocaleTimeString(),
+      'Time': new Date(log.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       'Location': log.location || '',
       'Notes': log.notes || '',
-      'Chemicals': log.chemicals?.map(chem => 
-        `${chem.name || chem.chemical_name} (${chem.quantity}${chem.unit || ''})`
-      ).join('; ') || '',
+      'Chemicals': log.chemicals?.map(chem => {
+        const name = chem.name || chem.chemical_name;
+        const qtyPart = `${chem.quantity} ${chem.unit || ''}`.trim();
+        const remPart = chem.opened && chem.remaining_amount != null
+          ? `; remaining ${chem.remaining_amount} ${chem.remaining_unit || ''}`.trim()
+          : '';
+        return `${name} (${qtyPart}${remPart})`;
+      }).join('; ') || '',
+      'Remaining (Opened Only)': log.chemicals?.filter(c => c.opened && c.remaining_amount != null)
+        .map(c => `${c.name || c.chemical_name}: ${c.remaining_amount} ${c.remaining_unit || ''}`)
+        .join('; ') || '',
       'Equipment': log.equipment?.map(eq => eq.name).join('; ') || '',
       'Created At': new Date(log.created_at).toLocaleString()
     }));
     
     exportToCSV(exportData, 'chemical_usage_logs');
+  };
+
+  const handleExportPDF = () => {
+    const rangeText = sortedLogs.length > 0
+      ? `${new Date(sortedLogs[sortedLogs.length - 1].date).toLocaleDateString()} - ${new Date(sortedLogs[0].date).toLocaleDateString()}`
+      : null;
+    generateUsageReportPDF(sortedLogs, { title: 'Usage Logs Summary', generatedByUser: authUser, dateRange: rangeText });
   };
 
   // Handle adding new log
@@ -170,9 +186,13 @@ const LogChemicalUsage = ({ setCurrentView, userRole, onViewLogDetail }) => {
             <div className="usage-log-chemicals">
               <FlaskConical size={14} />
               <span>
-                <strong>Chemicals:</strong> {log.chemicals.map(chem => 
-                  `${getChemicalName(chem)} (${chem.quantity} unit)`
-                ).join(', ')}
+                <strong>Chemicals:</strong> {log.chemicals.map(chem => {
+                  const qtyPart = `${chem.quantity} ${chem.unit || ''}`.trim();
+                  const remPart = chem.opened && chem.remaining_amount != null
+                    ? `; remaining ${chem.remaining_amount} ${chem.remaining_unit || ''}`.trim()
+                    : '';
+                  return `${getChemicalName(chem)} (${qtyPart}${remPart})`;
+                }).join(', ')}
               </span>
             </div>
           )}
@@ -304,24 +324,21 @@ const LogChemicalUsage = ({ setCurrentView, userRole, onViewLogDetail }) => {
           </button>
           
           <div className="import-export-buttons">
-            <label htmlFor="import-logs" className={`import-button ${contextLoading ? 'opacity-50 cursor-not-allowed' : ''}`}>
-              <Upload className="import-export-icon" />
-              <span>Import</span>
-              <input
-                id="import-logs"
-                type="file"
-                accept=".csv"
-                style={{ display: 'none' }}
-                disabled={contextLoading}
-              />
-            </label>
             <button 
               className="export-button" 
-              onClick={handleExport} 
+              onClick={handleExport}
               disabled={contextLoading}
             >
               <Download className="import-export-icon" />
-              <span>Export</span>
+              <span>Export logs summary</span>
+            </button>
+            <button 
+              className="export-button ml-2" 
+              onClick={handleExportPDF}
+              disabled={contextLoading}
+            >
+              <Download className="import-export-icon" />
+              <span>Export Summary Report</span>
             </button>
           </div>
         </div>

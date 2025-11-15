@@ -59,6 +59,31 @@ const AddLogEntry = ({
   const { user: authUser } = useAuth();
   const { setUsageLogs, addAuditLog } = useContext(DatabaseContext);
 
+  // Unit helpers (with hierarchy and relative sizes)
+  const volumeUnits = ['μL', 'mL', 'L', 'gal'];
+  const weightUnits = ['mg', 'g', 'kg', 'oz', 'lb'];
+  const VOLUME_SIZE_IN_L = { 'μL': 1e-6, 'mL': 1e-3, 'L': 1, 'gal': 3.78541 };
+  const WEIGHT_SIZE_IN_G = { 'mg': 1e-3, 'g': 1, 'kg': 1000, 'oz': 28.3495, 'lb': 453.592 };
+  const getUnitFamily = (measure) => (volumeUnits.includes(measure) ? 'volume' : 'weight');
+  const getUnitOptions = (measure) => (getUnitFamily(measure) === 'volume' ? volumeUnits : weightUnits);
+  const getRemainingUnitOptions = (measure) => {
+    if (!measure) return ['mL'];
+    const family = getUnitFamily(measure);
+    if (family === 'volume') {
+      const base = VOLUME_SIZE_IN_L[measure] ?? 1;
+      return volumeUnits.filter(u => (VOLUME_SIZE_IN_L[u] ?? 1) <= base);
+    } else {
+      const base = WEIGHT_SIZE_IN_G[measure] ?? 1;
+      return weightUnits.filter(u => (WEIGHT_SIZE_IN_G[u] ?? 1) <= base);
+    }
+  };
+  const getDefaultRemainingUnit = (measure) => {
+    // Prefer a smaller unit in the same family for precision
+    if (measure === 'L') return 'mL';
+    if (measure === 'kg') return 'g';
+    return measure || 'mL';
+  };
+
   // Initialize user name
   useEffect(() => {
     const userName = getUserDisplayName(authUser) || '';
@@ -105,9 +130,11 @@ const AddLogEntry = ({
       chemical_id: chemical.id,
       chemical_name: chemical.name,
       quantity: 1,
-      unit: chemical.unit || '',
+      // Use inventory unit of measure (not the combined string)
+      unit: chemical.unit_measure || (chemical.unit || '').replace(/^[0-9.]+/, ''),
       opened: false,
       remaining_amount: null,
+      remaining_unit: getDefaultRemainingUnit(chemical.unit_measure || 'mL'),
       remaining_location: ''
     };
 
@@ -177,21 +204,24 @@ const AddLogEntry = ({
 
   const createOpenedChemicalEntry = async (originalChemical, chemUsage) => {
     try {
+      // Build DB-ready payload for opened container using new schema
       const newChemicalData = {
         name: `${originalChemical.name} (Opened)`,
         batch_number: `${originalChemical.batch_number}`,
-        brand: originalChemical.brand,
+        brandname: originalChemical.brandname || originalChemical.brand || 'N/A',
+        // Represent the remaining content as this opened container's unit size
+        volume_per_unit: parseFloat(chemUsage.remaining_amount) || 0,
+        unit_measure: chemUsage.remaining_unit || originalChemical.unit_measure || 'mL',
         initial_quantity: 1,
         current_quantity: 1,
         expiration_date: originalChemical.expiration_date,
         date_of_arrival: new Date().toISOString().split('T')[0],
-        location: chemUsage.opened ? chemUsage.remaining_location : null,
+        location: chemUsage.opened ? (chemUsage.remaining_location || 'Unknown') : 'Unknown',
         ghs_symbols: originalChemical.ghs_symbols,
         safety_class: originalChemical.safety_class,
         physical_state: originalChemical.physical_state,
-        unit: chemUsage.unit || originalChemical.unit,
         opened: true,
-        remaining_amount: parseFloat(chemUsage.remaining_amount),
+        remaining_amount: parseFloat(chemUsage.remaining_amount) || 0,
         parent_chemical_id: originalChemical.id
       };
 
@@ -221,7 +251,10 @@ const AddLogEntry = ({
         unit: chemUsage.unit || '',
         opened: chemUsage.opened || false,
         remaining_amount: chemUsage.opened && chemUsage.remaining_amount ? 
-          parseFloat(chemUsage.remaining_amount) : null
+          parseFloat(chemUsage.remaining_amount) : null,
+        // pass through for downstream use (not stored in chemical_usage table)
+        remaining_unit: chemUsage.remaining_unit || null,
+        remaining_location: chemUsage.remaining_location || null
       }))
     };
   };
@@ -256,26 +289,36 @@ const AddLogEntry = ({
       // Execute all operations in background (don't await)
       (async () => {
         try {
-          // Step 1: Update quantities for used chemicals
-          console.log('📦 Updating chemical quantities...');
-          const updatePromises = formData.chemicals.map(async (chemUsage) => {
+          // Step 1: Log the usage FIRST (this will update quantities via DB trigger or service)
+          console.log('📋 Logging usage...');
+          const createdLog = await logChemicalUsage(usageData);
+          console.log('✅ Usage logged', createdLog);
+
+          // Step 2: Manually update local chemical quantities to reflect usage immediately
+          console.log('📦 Updating local chemical quantities...');
+          formData.chemicals.forEach((chemUsage) => {
             const originalChemical = chemicals.find(c => c.id === chemUsage.chemical_id);
             if (originalChemical) {
               const quantityUsed = parseInt(chemUsage.quantity) || 0;
               const currentQty = parseInt(originalChemical.current_quantity) || 0;
               const newQuantity = Math.max(0, currentQty - quantityUsed);
-              console.log(`Updating ${originalChemical.name}: ${currentQty} - ${quantityUsed} = ${newQuantity}`);
-              return await updateChemicalQuantity(chemUsage.chemical_id, newQuantity);
+              console.log(`Local update: ${originalChemical.name}: ${currentQty} - ${quantityUsed} = ${newQuantity}`);
             }
           });
+          console.log('✅ Local quantities updated');
 
-          await Promise.all(updatePromises);
-          console.log('✅ Chemical quantities updated');
-
-          // Step 2: Log the usage
-          console.log('📋 Logging usage...');
-          const createdLog = await logChemicalUsage(usageData);
-          console.log('✅ Usage logged', createdLog);
+          // Step 3: For each opened container, create an opened chemical entry
+          try {
+            const openedToCreate = formData.chemicals.filter(c => c.opened && c.remaining_amount);
+            for (const chemUsage of openedToCreate) {
+              const originalChemical = chemicals.find(c => c.id === chemUsage.chemical_id);
+              if (originalChemical) {
+                await createOpenedChemicalEntry(originalChemical, chemUsage);
+              }
+            }
+          } catch (openedErr) {
+            console.error('Failed creating opened chemicals:', openedErr);
+          }
 
           // Replace optimistic log in context (if present) or add if missing
           try {
@@ -386,8 +429,8 @@ const AddLogEntry = ({
             <input
               type="text"
               value={chemUsage.unit}
-              onChange={(e) => handleChemicalUpdate(index, 'unit', e.target.value)}
-              className="form-input"
+              readOnly
+              className="form-input bg-gray-100"
               placeholder="mL, g, etc."
               disabled={loading}
             />
@@ -408,18 +451,33 @@ const AddLogEntry = ({
 
           {chemUsage.opened && (
             <>
-              <div>
-                <label className="form-label">Remaining Amount</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  value={chemUsage.remaining_amount || ''}
-                  onChange={(e) => handleChemicalUpdate(index, 'remaining_amount', e.target.value)}
-                  className="form-input"
-                  placeholder="0.0"
-                  disabled={loading}
-                />
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="form-label">Remaining Amount</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={chemUsage.remaining_amount || ''}
+                    onChange={(e) => handleChemicalUpdate(index, 'remaining_amount', e.target.value)}
+                    className="form-input"
+                    placeholder="0.0"
+                    disabled={loading}
+                  />
+                </div>
+                <div>
+                  <label className="form-label">Remaining Unit</label>
+                  <select
+                    className="form-select"
+                    value={chemUsage.remaining_unit || ''}
+                    onChange={(e) => handleChemicalUpdate(index, 'remaining_unit', e.target.value)}
+                    disabled={loading}
+                  >
+                    {(getRemainingUnitOptions((chemicals.find(c => c.id === chemUsage.chemical_id)?.unit_measure) || chemUsage.unit)).map(u => (
+                      <option key={u} value={u}>{u}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div>
                 <label className="form-label">Storage Location</label>

@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { format } from 'date-fns';
-import { Search, Download, Upload, ArrowUp, ArrowDown } from 'lucide-react';
-import { csvService } from '../services/csvService';
+import { Search, Download, ArrowUp, ArrowDown } from 'lucide-react';
+// CSV import removed per requirements
 import { DatabaseContext } from '../contexts/DatabaseContext';
 import { safetyColors, ghsSymbols } from '../utils/data';
 import { normalizeGhsSymbols, filterChemicals, sortItems, getChemicalSortOptions, exportToCSV} from '../utils/helpers';
-import { importChemicals } from '../services/api';
+// Import APIs removed per requirements
 
 const ExpiredChemicals = ({ setSelectedItem, setCurrentView, userRole }) => {
   const [error, setError] = useState('');
@@ -84,23 +84,7 @@ const ExpiredChemicals = ({ setSelectedItem, setCurrentView, userRole }) => {
     }
   };
 
-  const handleImport = async (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      try {
-        setImportLoading(true);
-        const result = await importChemicals(file);
-        
-        // Refresh data after import
-        await fetchChemicals();
-      } catch (error) {
-        console.error('Import failed:', error);
-        alert('Failed to import chemicals');
-      } finally {
-        setImportLoading(false);
-      }
-    }
-  };
+  // Import handler removed
 
   const handleChemicalClick = (chemical) => {
     if (!loading && !importLoading) {
@@ -200,25 +184,13 @@ const ExpiredChemicals = ({ setSelectedItem, setCurrentView, userRole }) => {
           </button>
           
           <div className="import-export-buttons">
-            <label htmlFor="import-expired-chemicals-filter" className={`import-button ${importLoading ? 'opacity-50 cursor-not-allowed' : ''}`}>
-              <Upload className="import-export-icon" />
-              <span>Import</span>
-              <input
-                id="import-expired-chemicals-filter"
-                type="file"
-                accept=".csv"
-                onChange={handleImport}
-                style={{ display: 'none' }}
-                disabled={importLoading}
-              />
-            </label>
             <button 
               className="export-button" 
               onClick={handleExportCSV} 
               disabled={importLoading}
             >
               <Download className="import-export-icon" />
-              <span>Export</span>
+              <span>Export inventory summary</span>
             </button>
           </div>
         </div>

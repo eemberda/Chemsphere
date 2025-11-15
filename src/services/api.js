@@ -58,19 +58,21 @@ export const getChemical = async (id) => {
 };
 
 export const createChemical = async (data) => {
-  // If data already appears to be in DB shape (snake_case), don't convert
-  const dbData = (data && (data.brandname || data.volume_per_unit || data.initial_quantity !== undefined))
-    ? data
-    : toSnakeCase(data);
-
+  console.log('Creating chemical with data:', data);
   const { data: newChemical, error } = await supabase
     .from('chemicals')
-    .insert([dbData])
+    .insert([data])
     .select()
     .single();
-    
-  if (error) throw error;
-  return normalizeRecord(newChemical);
+  console.log('Supabase response (chemical):', { data: newChemical, error });
+  if (error) {
+    console.error('Supabase insert error (chemicals):', error);
+    throw new Error(error.message || error.details || 'Insert failed');
+  }
+  if (!newChemical) {
+    throw new Error('No data returned from insert');
+  }
+  return normalizeRecord(newChemical); // normalize to camelCase for frontend
 };
 
 export const updateChemical = async (id, data) => {
@@ -127,19 +129,27 @@ export const getEquipmentById = async (id) => {
 };
 
 export const createEquipment = async (data) => {
-  // If data already appears to be in DB shape (snake_case), don't convert
-  const dbData = (data && (data.purchase_date || data.serial_id || data.warranty_expiration))
-    ? data
-    : toSnakeCase(data);
-
+  console.log('Creating equipment with data:', data);
+  
   const { data: newEquipment, error } = await supabase
     .from('equipment')
-    .insert([dbData])
+    .insert([data])
     .select()
     .single();
-    
-  if (error) throw error;
-  return normalizeRecord(newEquipment);
+  
+  console.log('Supabase response:', { data: newEquipment, error });
+  
+  if (error) {
+    console.error('Supabase insert error (equipment):', error);
+    throw new Error(error.message || error.details || 'Insert failed');
+  }
+  
+  if (!newEquipment) {
+    throw new Error('No data returned from insert');
+  }
+  
+  console.log('Insert successful, returning:', newEquipment);
+  return newEquipment; // return snake_case
 };
 
 export const updateEquipment = async (id, data) => {

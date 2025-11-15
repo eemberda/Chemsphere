@@ -59,7 +59,8 @@ export const logChemicalUsage = async (usageData) => {
         quantity: usage.quantity,
         unit: usage.unit,
         opened: usage.opened || false,
-        remaining_amount: usage.remaining_amount
+        remaining_amount: usage.remaining_amount,
+        remaining_unit: usage.remaining_unit || null
       }));
 
       const { error: chemicalUsageError } = await supabase
@@ -85,6 +86,31 @@ export const logChemicalUsage = async (usageData) => {
 
         if (updateError) throw updateError;
       }
+    }
+
+    // Audit logging for each chemical usage update
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      for (const usage of chemical_usages) {
+        const { data: chemRow } = await supabase
+          .from('chemicals')
+          .select('current_quantity, low_stock_threshold')
+          .eq('id', usage.chemical_id)
+          .single();
+        await supabase.from('audit_logs').insert([{
+          user_id: user?.id || null,
+          action: 'UPDATE',
+          target: 'chemical_usage',
+          metadata: {
+            chemical_id: usage.chemical_id,
+            used_quantity: usage.quantity,
+            new_quantity: chemRow?.current_quantity,
+            low_stock: chemRow?.low_stock_threshold != null && chemRow?.low_stock_threshold > 0 && chemRow?.current_quantity <= chemRow?.low_stock_threshold
+          }
+        }]);
+      }
+    } catch (auditErr) {
+      console.warn('Audit log (usage) failed:', auditErr.message);
     }
 
     console.log('✅ Usage log created with equipment and chemicals');
@@ -124,13 +150,21 @@ export const getChemicalUsageLogs = async (userId = null) => {
           (chemicalUsages || []).map(async (usage) => {
             const { data: chemical } = await supabase
               .from('chemicals')
-              .select('id, name, batch_number, brand, location, unit, current_quantity')
+              .select('id, name, batch_number, brandname, location, unit_measure, current_quantity')
               .eq('id', usage.chemical_id)
               .single();
 
+            const normalizedChemical = chemical
+              ? {
+                  ...chemical,
+                  brand: chemical.brandname,
+                  unit: chemical.unit_measure,
+                }
+              : null;
+
             return {
               ...usage,
-              chemical: chemical || null
+              chemical: normalizedChemical
             };
           })
         );
@@ -166,6 +200,7 @@ export const getChemicalUsageLogs = async (userId = null) => {
             unit: usage.unit,
             opened: usage.opened,
             remaining_amount: usage.remaining_amount,
+            remaining_unit: usage.remaining_unit,
             // Include chemical details for display
             name: usage.chemical?.name,
             batch_number: usage.chemical?.batch_number,
@@ -211,14 +246,14 @@ export const getChemicalUsageHistory = async (chemicalId = null, startDate = nul
 
         const { data: chemical } = await supabase
           .from('chemicals')
-          .select('name, batch_number, brand')
+          .select('name, batch_number, brandname')
           .eq('id', usage.chemical_id)
           .single();
 
         return {
           ...usage,
           usage_log: usageLog,
-          chemical: chemical
+          chemical: chemical ? { ...chemical, brand: chemical.brandname } : chemical
         };
       })
     );

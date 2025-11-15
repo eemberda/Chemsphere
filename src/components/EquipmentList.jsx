@@ -1,12 +1,12 @@
 // src/components/EquipmentList.jsx
 import React, { useState, useContext, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, Plus, Download, Upload, ArrowUp, ArrowDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, Plus, Download, ArrowUp, ArrowDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { statusColors } from '../utils/data';
 import { filterEquipment, sortItems, exportToCSV, getEquipmentSortOptions } from '../utils/helpers';
 import AddEquipment from './AddEquipment';
 import Modal from './Modal';
-import { importEquipment } from '../services/api';
+// Import CSV removed per requirements
 import { DatabaseContext } from '../contexts/DatabaseContext';
 
 const EquipmentList = ({ setSelectedItem, setCurrentView, userRole }) => {
@@ -91,25 +91,7 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole }) => {
   };
 
   // Handle import
-  const handleImport = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    try {
-      setLoading(true);
-      setError('');
-
-      await importEquipment(file);
-
-      // Clear file input
-      e.target.value = '';
-    } catch (error) {
-      console.error('Failed to import equipment:', error);
-      setError('Failed to import equipment. Please check the file format.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Import handler removed
 
   // Handle adding new equipment
   const handleAddEquipment = () => {
@@ -340,25 +322,13 @@ const EquipmentList = ({ setSelectedItem, setCurrentView, userRole }) => {
           </button>
           
           <div className="import-export-buttons">
-            <label htmlFor="import-equipment" className={`import-button ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}>
-              <Upload className="import-export-icon" />
-              <span>Import</span>
-              <input
-                id="import-equipment"
-                type="file"
-                accept=".csv"
-                onChange={handleImport}
-                style={{ display: 'none' }}
-                disabled={loading}
-              />
-            </label>
             <button 
               className="export-button" 
               onClick={handleExport}
               disabled={loading}
             >
               <Download className="import-export-icon" />
-              <span>Export</span>
+              <span>Export inventory summary</span>
             </button>
           </div>
         </div>

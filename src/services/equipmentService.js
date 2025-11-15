@@ -33,8 +33,8 @@ export const getAllEquipment = async () => {
 
     if (error) throw error;
     
-    // Convert camelCase to snake_case for frontend
-    return data.map(item => toSnakeCase(item));
+    // Database returns snake_case, keep as-is
+    return data;
   } catch (error) {
     console.error('Error fetching equipment:', error);
     throw error;
@@ -51,8 +51,8 @@ export const getEquipmentById = async (id) => {
 
     if (error) throw error;
     
-    // Convert camelCase to snake_case for frontend
-    return toSnakeCase(data);
+    // Database returns snake_case, keep as-is
+    return data;
   } catch (error) {
     console.error('Error fetching equipment:', error);
     throw error;
@@ -61,19 +61,29 @@ export const getEquipmentById = async (id) => {
 
 export const createEquipment = async (equipmentData) => {
   try {
-    // Convert snake_case to camelCase for database
-    const dbData = toCamelCase(equipmentData);
+    // Database uses snake_case, keep data as-is
+    console.log('Creating equipment with data:', equipmentData);
     
     const { data, error } = await supabase
       .from('equipment')
-      .insert([dbData])
+      .insert([equipmentData])
       .select()
       .single();
 
-    if (error) throw error;
-    
-    // Convert camelCase to snake_case for frontend
-    return toSnakeCase(data);
+    console.log('Supabase response:', { data, error });
+
+    if (error) {
+      console.error('Supabase insert error (equipment):', error);
+      throw new Error(error.message || error.details || 'Insert failed');
+    }
+
+    if (!data) {
+      throw new Error('No data returned from insert');
+    }
+
+    console.log('Insert successful, returning:', data);
+    // Return snake_case to match context/components
+    return data;
   } catch (error) {
     console.error('Error creating equipment:', error);
     throw error;
@@ -82,20 +92,18 @@ export const createEquipment = async (equipmentData) => {
 
 export const updateEquipment = async (id, equipmentData) => {
   try {
-    // Convert snake_case to camelCase for database
-    const dbData = toCamelCase(equipmentData);
-    
+    // Database uses snake_case, keep data as-is
     const { data, error } = await supabase
       .from('equipment')
-      .update(dbData)
+      .update(equipmentData)
       .eq('id', id)
       .select()
       .single();
 
     if (error) throw error;
     
-    // Convert camelCase to snake_case for frontend
-    return toSnakeCase(data);
+    // Database returns snake_case, keep as-is
+    return data;
   } catch (error) {
     console.error('Error updating equipment:', error);
     throw error;

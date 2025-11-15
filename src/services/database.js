@@ -1,10 +1,27 @@
 import { supabase } from '../lib/supabase/supabaseClient'
 
+// Helper to normalize chemical data from DB (brandname → brand, volume_per_unit → unit with measure)
+const normalizeChemical = (chem) => {
+  if (!chem) return chem;
+  const measure = chem.unit_measure || 'mL';
+  return {
+    ...chem,
+    brand: chem.brandname || chem.brand,
+    unit: chem.volume_per_unit != null ? `${chem.volume_per_unit}${measure}` : chem.unit,
+    // Keep original fields too for compatibility
+    brandname: chem.brandname,
+    volume_per_unit: chem.volume_per_unit,
+    unit_measure: chem.unit_measure || measure
+  };
+};
+
 export async function getChemicals() {
   try {
     const { data, error } = await supabase.from('chemicals').select('*')
     if (error) throw error
-    return { data, error: null }
+    // Normalize all chemicals
+    const normalized = data ? data.map(normalizeChemical) : [];
+    return { data: normalized, error: null }
   } catch (error) {
     return { data: null, error }
   }

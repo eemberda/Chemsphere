@@ -1,7 +1,7 @@
 import React, { useState, useContext } from 'react';
 import { ChevronLeft, FlaskConical } from 'lucide-react';
 import Autocomplete from './Autocomplete';
-import { createChemical } from '../services/chemicalService';
+import { createChemical } from '../services/api';
 import { DatabaseContext } from '../contexts/DatabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -28,14 +28,14 @@ const AddChemical = ({
     brand: '',
     physical_state: 'liquid',
     unit_value: '',
-    unit_measure: 'mL',
+    unit_measure: '',
     initial_quantity: '',
     current_quantity: '',
     low_stock_threshold: '',
     expiration_date: '',
     date_of_arrival: '',
-    safety_class: 'moderate-hazard',
-    location: 'moderate-hazard', // Default to a safety class
+    safety_class: '',
+    location: '',
     ghs_symbols: []
   });
   const [apiLoading, setApiLoading] = useState(false);
@@ -78,50 +78,114 @@ const AddChemical = ({
     setApiLoading(true);
 
     try {
-      // Combine unit_value and unit_measure for the database
-      const combinedUnit = formData.unit_value ? `${formData.unit_value}${formData.unit_measure}` : null;
+      // Front-end validation
+      const vol = parseFloat(formData.unit_value);
+      if (!(vol > 0)) {
+        setError('Please enter a valid volume greater than 0.');
+        setApiLoading(false);
+        return;
+      }
+      if (!formData.expiration_date || !formData.date_of_arrival) {
+        setError('Please select both Date of Arrival and Expiration Date.');
+        setApiLoading(false);
+        return;
+      }
+      if (!Array.isArray(formData.ghs_symbols) || formData.ghs_symbols.length === 0) {
+        setError('Please select at least one GHS symbol.');
+        setApiLoading(false);
+        return;
+      }
+      if (!formData.unit_measure) {
+        setError('Please choose a unit.');
+        setApiLoading(false);
+        return;
+      }
+      if (!formData.safety_class) {
+        setError('Please choose a safety class.');
+        setApiLoading(false);
+        return;
+      }
+      if (!formData.location) {
+        setError('Please choose a location.');
+        setApiLoading(false);
+        return;
+      }
+
+      // Map safety_class to allowed DB values
+      const allowedSafety = ['flammable', 'corrosive', 'reactive', 'toxic'];
+      const mappedSafety = allowedSafety.includes(formData.safety_class)
+        ? formData.safety_class
+        : (formData.safety_class === 'health-hazard' ? 'toxic' : 'reactive');
 
       // Capture form data before resetting
+      // Build DB-ready payload (snake_case, only valid columns)
+      const initialQty = parseInt(formData.initial_quantity) || 0;
+      const currentQty = formData.current_quantity ? parseInt(formData.current_quantity) : initialQty;
+      
       const chemicalData = {
         name: formData.name,
         batch_number: formData.batch_number,
-        brand: formData.brand || null,
-        physical_state: formData.physical_state,
-        unit: combinedUnit,
-        initial_quantity: parseInt(formData.initial_quantity) || 0,
-        current_quantity: parseInt(formData.current_quantity) || parseInt(formData.initial_quantity) || 0,
-        low_stock_threshold: parseInt(formData.low_stock_threshold) || 0,
-        expiration_date: formData.expiration_date || null,
-        date_of_arrival: formData.date_of_arrival || null,
-        safety_class: formData.safety_class,
-        location: formData.location || null,
+        brandname: formData.brand?.trim() || 'N/A', // Database column is 'brandname'
+        volume_per_unit: vol, // Database column is 'volume_per_unit' (numeric only)
+        initial_quantity: initialQty,
+        current_quantity: currentQty,
+        expiration_date: formData.expiration_date,
+        date_of_arrival: formData.date_of_arrival,
+        safety_class: mappedSafety,
+        location: formData.location || 'Unknown',
         ghs_symbols: formData.ghs_symbols
       };
 
-      // Create optimistic item with temporary ID
-      const optimisticChemical = {
-        id: `temp-${Date.now()}`,
-        ...chemicalData,
-        created_at: new Date().toISOString()
-      };
+      // Make API call FIRST (with timeout to avoid hanging UI)
+      console.log('🔄 Sending to database (chemicals):', chemicalData);
 
-      // Immediately add to local state (optimistic update)
-      setChemicals(prev => [optimisticChemical, ...prev]);
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Database insert timeout - please check your connection')), 10000)
+      );
 
-      // Defer form reset and modal close until after successful save
-
-      // Make API call in background with captured data
-      const newChemical = await createChemical(chemicalData);
-
+      const newChemical = await Promise.race([
+        createChemical(chemicalData),
+        timeoutPromise
+      ]);
       console.log('✅ Chemical created successfully:', newChemical);
 
-      // Simply remove the temp item - real-time subscription will add the real one
-      if (newChemical && newChemical.id) {
-        console.log('🧹 Cleaning up temp item, real-time will add real item');
-        setChemicals(prev => prev.filter(chem => 
-          !chem.id || typeof chem.id !== 'string' || !chem.id.startsWith('temp-') || 
-          !(chem.batch_number === chemicalData.batch_number && chem.name === chemicalData.name)
-        ));
+      // Immediately add to state (don't wait for realtime)
+      console.log('➕ Adding chemical to state immediately');
+      setChemicals(prev => {
+        console.log('Current chemicals count:', prev.length);
+        const exists = prev.some(chem => chem.id === newChemical.id);
+        if (exists) {
+          console.log('⚠️ Chemical already exists, not adding');
+          return prev;
+        }
+        const newState = [newChemical, ...prev];
+        console.log('✅ New chemicals count:', newState.length);
+        return newState;
+      });
+
+      // Reset form immediately
+      setFormData({
+        name: '',
+        batch_number: '',
+        brand: '',
+        physical_state: 'liquid',
+        unit_value: '',
+        unit_measure: '',
+        initial_quantity: '',
+        current_quantity: '',
+        low_stock_threshold: '',
+        expiration_date: '',
+        date_of_arrival: '',
+        safety_class: '',
+        location: '',
+        ghs_symbols: []
+      });
+
+      // Close modal or navigate immediately
+      if (isModal && onClose) {
+        onClose();
+      } else if (!isModal) {
+        setCurrentView('chemicals');
       }
 
       // Add audit log
@@ -133,8 +197,8 @@ const AddChemical = ({
           user_role: userRole,
           user_name: user?.user_metadata?.name || 'System',
           details: {
-            batchNumber: newChemical.batch_number,
-            quantity: newChemical.initial_quantity,
+            batchNumber: newChemical.batchNumber,
+            quantity: newChemical.initialQuantity,
             location: newChemical.location,
           }
         });
@@ -142,39 +206,9 @@ const AddChemical = ({
 
       console.log('🎉 Chemical added successfully!');
 
-      // Now that save is confirmed, reset form and close/navigate
-      setFormData({
-        name: '',
-        batch_number: '',
-        brand: '',
-        physical_state: 'liquid',
-        unit_value: '',
-        unit_measure: 'mL',
-        initial_quantity: '',
-        current_quantity: '',
-        low_stock_threshold: '',
-        expiration_date: '',
-        date_of_arrival: '',
-        safety_class: 'moderate-hazard',
-        location: 'moderate-hazard',
-        ghs_symbols: []
-      });
-
-      if (isModal && onClose) {
-        onClose();
-      } else if (!isModal) {
-        setCurrentView('chemicals');
-      }
-
     } catch (error) {
       console.error('❌ Failed to add chemical:', error);
       setError(error.message || 'Failed to add chemical. Please try again.');
-      
-      // Remove optimistic item on error only
-      setChemicals(prev => prev.filter(chem => 
-        !(chem.id && typeof chem.id === 'string' && chem.id.startsWith('temp-') && 
-          chem.batch_number === formData.batch_number && chem.name === formData.name)
-      ));
     } finally {
       setApiLoading(false);
     }
@@ -204,11 +238,10 @@ const AddChemical = ({
   };
 
   const handleLocationChange = (locationValue) => {
-    const selectedLocation = LOCATION_OPTIONS.find(opt => opt.value === locationValue);
+    // Make Location independent: do not change safety_class when location changes
     setFormData(prev => ({
       ...prev,
-      location: locationValue,
-      safety_class: selectedLocation ? selectedLocation.safetyClass : prev.safety_class
+      location: locationValue
     }));
   };
 
@@ -316,11 +349,14 @@ const AddChemical = ({
               </label>
               <div className="flex space-x-2">
                 <input
-                  type="text"
+                  type="number"
                   className="form-input flex-1"
                   value={formData.unit_value}
                   onChange={(e) => setFormData({...formData, unit_value: e.target.value})}
                   placeholder={formData.physical_state === 'liquid' ? 'e.g., 500' : 'e.g., 100'}
+                  required
+                  min="0.01"
+                  step="0.01"
                   disabled={apiLoading}
                 />
                 <select
@@ -329,6 +365,7 @@ const AddChemical = ({
                   onChange={(e) => setFormData({...formData, unit_measure: e.target.value})}
                   disabled={apiLoading}
                 >
+                  <option value="">Choose Unit</option>
                   {currentUnitOptions.map(unit => (
                     <option key={unit.value} value={unit.value}>
                       {unit.label}
@@ -399,11 +436,12 @@ const AddChemical = ({
               onChange={(e) => setFormData({...formData, safety_class: e.target.value})}
               disabled={apiLoading}
             >
-              <option value="moderate-hazard">Moderate Hazard</option>
+              <option value="">Choose Class</option>
               <option value="toxic">Toxic</option>
               <option value="corrosive">Corrosive</option>
               <option value="reactive">Reactive</option>
               <option value="flammable">Flammable</option>
+              <option value="moderate-hazard">Moderate Hazard</option>
             </select>
           </div>
 

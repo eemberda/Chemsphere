@@ -222,7 +222,7 @@ const OpenedChemicals = ({ setCurrentView, userRole }) => {
           <p className="chemical-detail-item">
             <span className="detail-label">Remaining:</span>
             <span className={`detail-value ${isLowQuantity ? 'text-red-600 font-bold' : ''}`}>
-              {chemical.remaining_amount}/{chemical.unit}
+              {chemical.remaining_amount} {chemical.unit_measure || (chemical.unit || '').replace(/^[0-9.]+/, '')}
             </span>
           </p>
           <p className="chemical-detail-item">
@@ -351,7 +351,7 @@ const OpenedChemicals = ({ setCurrentView, userRole }) => {
               disabled={loading || openedChemicals.length === 0}
             >
               <Download className="import-export-icon" />
-              <span>Export</span>
+              <span>Export inventory summary</span>
             </button>
           </div>
         </div>

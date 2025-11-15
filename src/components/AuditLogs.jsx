@@ -90,20 +90,10 @@ const AuditLogs = ({ setCurrentView, userRole }) => {
     setCurrentPage(1);
   };
 
-  // Handle export
+  // Handle export CSV
   const handleExport = () => {
     if (auditLogs && auditLogs.length > 0) {
       exportToCSV(auditLogs, 'audit_logs');
-    }
-  };
-
-  // Handle import (placeholder - you might want to implement this based on your needs)
-  const handleImport = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      // Implement import logic here
-      console.log('Import file:', file);
-      alert('Audit log import functionality would be implemented here');
     }
   };
 
@@ -357,25 +347,13 @@ const AuditLogs = ({ setCurrentView, userRole }) => {
           </button>
           
           <div className="import-export-buttons">
-            <label htmlFor="import-audit-logs" className={`import-button ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}>
-              <Upload className="import-export-icon" />
-              <span>Import</span>
-              <input
-                id="import-audit-logs"
-                type="file"
-                accept=".csv"
-                onChange={handleImport}
-                style={{ display: 'none' }}
-                disabled={loading}
-              />
-            </label>
             <button 
               className="export-button" 
               onClick={handleExport}
               disabled={loading || !auditLogs || auditLogs.length === 0}
             >
               <Download className="import-export-icon" />
-              <span>Export</span>
+              <span>Export logs summary</span>
             </button>
           </div>
         </div>

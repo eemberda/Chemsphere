@@ -31,11 +31,12 @@ const DeleteConfirmationModal = ({ isOpen, onClose, onConfirm, user, loading }) 
               </svg>
             </div>
             <h3 className="modal-step-title">
-              Delete User Account
+              Flag User for Deletion
             </h3>
             <p className="modal-step-description">
-              You are about to delete <strong>{user?.username}</strong>'s account. 
-              This action will permanently remove all their data. Are you sure you want to continue?
+              You are about to flag <strong>{user?.username}</strong>'s account for deletion.
+              This will mark the account as <strong>Pending Deletion</strong> and may limit access until an administrator completes the removal.
+              Do you want to continue?
             </p>
           </div>
         );
@@ -52,24 +53,24 @@ const DeleteConfirmationModal = ({ isOpen, onClose, onConfirm, user, loading }) 
               Final Confirmation
             </h3>
             <p className="modal-step-description">
-              This action <strong>cannot be undone</strong>. All user data, logs, and records associated with 
-              <strong> {user?.username}</strong> will be permanently deleted.
+              This will set <strong>{user?.username}</strong>'s account status to <strong>Pending Deletion</strong>.
+              This does not permanently delete records immediately.
             </p>
             <div className="modal-warning-box">
               <p className="modal-warning-text">
-                <strong>Impact:</strong> Chemical usage logs, equipment assignments, and audit records will be removed.
+                <strong>Impact:</strong> The user may be prevented from logging in and will be queued for removal per policy.
               </p>
             </div>
             
             <div className="modal-input-group">
               <label className="modal-input-label">
-                Type "DELETE {user?.username}" to confirm
+                Type "FLAG {user?.username}" to confirm
               </label>
               <input
                 type="text"
                 value={confirmationText}
                 onChange={(e) => setConfirmationText(e.target.value)}
-                placeholder={`DELETE ${user?.username}`}
+                placeholder={`FLAG ${user?.username}`}
                 className="modal-input"
                 autoFocus
               />
@@ -83,7 +84,7 @@ const DeleteConfirmationModal = ({ isOpen, onClose, onConfirm, user, loading }) 
   };
 
   const isStep2Valid = step === 2 ? 
-    confirmationText === `DELETE ${user?.username}` : 
+    confirmationText === `FLAG ${user?.username}` : 
     true;
 
   return (
@@ -106,8 +107,8 @@ const DeleteConfirmationModal = ({ isOpen, onClose, onConfirm, user, loading }) 
             disabled={!isStep2Valid || loading}
             className="modal-button modal-button-danger"
           >
-            {loading ? 'Deleting...' : 
-             step === 2 ? 'Permanently Delete Account' : 
+            {loading ? 'Flagging...' : 
+             step === 2 ? 'Confirm Flag for Deletion' : 
              'Continue'}
           </button>
         </div>

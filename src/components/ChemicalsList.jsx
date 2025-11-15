@@ -1,10 +1,10 @@
 // src/components/ChemicalsList.jsx
 import React, { useState, useContext, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, Plus, Download, Upload, ArrowUp, ArrowDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, Plus, Download, ArrowUp, ArrowDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { safetyColors, ghsSymbols } from '../utils/data';
 import { filterChemicals, sortItems, exportToCSV, normalizeGhsSymbols, getChemicalSortOptions } from '../utils/helpers';
-import { importChemicals } from '../services/api';
+// Import CSV removed per requirements
 import AddChemical from './AddChemical';
 import Modal from './Modal';
 import { DatabaseContext } from '../contexts/DatabaseContext';
@@ -126,34 +126,7 @@ const ChemicalsList = ({ setSelectedItem, setCurrentView, userRole, refreshData 
   };
 
   // Handle import
-  const handleImport = async (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      try {
-        setLoading(true);
-        const result = await importChemicals(file);
-        
-        // Real-time will handle the updates automatically, but we can force refresh if needed
-        if (refreshData) {
-          await refreshData();
-        }
-        
-        addAuditLog({
-          type: 'chemical',
-          action: 'import',
-          itemName: `${result.imported} items`,
-          user: userRole,
-          timestamp: new Date().toISOString(),
-          details: { count: result.imported }
-        });
-      } catch (error) {
-        console.error('Import failed:', error);
-        alert('Failed to import chemicals');
-      } finally {
-        setLoading(false);
-      }
-    }
-  };
+  // Import handler removed
 
   // Handle adding a new chemical
   const handleAddChemical = async (createdChemical) => {
@@ -284,6 +257,7 @@ const ChemicalsList = ({ setSelectedItem, setCurrentView, userRole, refreshData 
               </span>
             )}
           </p>
+          <p className="text-xs text-gray-500">Low stock: current quantity ≤ threshold.</p>
         </div>
         {isAdmin && (
           <button 
@@ -421,25 +395,13 @@ const ChemicalsList = ({ setSelectedItem, setCurrentView, userRole, refreshData 
           </button>
           
           <div className="import-export-buttons">
-            <label htmlFor="import-chemicals" className={`import-button ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}>
-              <Upload className="import-export-icon" />
-              <span>Import</span>
-              <input
-                id="import-chemicals"
-                type="file"
-                accept=".csv"
-                onChange={handleImport}
-                style={{ display: 'none' }}
-                disabled={loading}
-              />
-            </label>
             <button 
               className="export-button" 
               onClick={handleExport} 
               disabled={loading}
             >
               <Download className="import-export-icon" />
-              <span>Export</span>
+              <span>Export inventory summary</span>
             </button>
           </div>
         </div>
@@ -448,11 +410,12 @@ const ChemicalsList = ({ setSelectedItem, setCurrentView, userRole, refreshData 
         <div className="chemicals-list">
           {currentItems.map(chemical => {
             const isOutOfStock = chemical.current_quantity === 0;
+            const lowStock = chemical.low_stock_threshold != null && chemical.low_stock_threshold > 0 && chemical.current_quantity <= chemical.low_stock_threshold;
             
             return (
               <div 
                 key={chemical.id} 
-                className={`chemical-card ${isOutOfStock ? 'out-of-stock' : ''}`}
+                className={`chemical-card ${isOutOfStock ? 'out-of-stock' : ''} ${lowStock ? 'low-stock' : ''}`}
                 onClick={() => handleCardClick(chemical)}
               >
                 <div className={`chemical-safety-indicator ${safetyColors[chemical.safety_class]}`}></div>
@@ -484,8 +447,9 @@ const ChemicalsList = ({ setSelectedItem, setCurrentView, userRole, refreshData 
                 <div className="chemical-details">
                   <p className="chemical-detail-item">
                     <span className="detail-label">Qty:</span>
-                    <span className={`detail-value ${isOutOfStock ? 'text-red-600 font-bold' : ''}`}>
+                    <span className={`detail-value ${isOutOfStock ? 'text-red-600 font-bold' : ''} ${lowStock && !isOutOfStock ? 'text-orange-600 font-semibold' : ''}`}>
                       {chemical.current_quantity}/{chemical.initial_quantity}
+                      {lowStock && !isOutOfStock && <span className="ml-1">(≤ {chemical.low_stock_threshold})</span>}
                     </span>
                   </p>
                   <p className="chemical-detail-item">

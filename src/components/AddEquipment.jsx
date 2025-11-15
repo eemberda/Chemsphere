@@ -17,11 +17,10 @@ const AddEquipment = ({
     name: '',
     model: '',
     serial_id: '',
-    status: 'Available',
+    status: '',
     location: '',
     purchase_date: '',
-    warranty_expiration: '',
-    equipment_condition: 'Good'
+    warranty_expiration: ''
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -37,59 +36,70 @@ const AddEquipment = ({
     setLoading(true);
 
     try {
-      // Capture form data before resetting
+      // Build DB-ready payload (snake_case, only valid columns)
+      // Basic validation for required fields
+      if (!formData.status) {
+        throw new Error('Please choose a status.');
+      }
+      if (!formData.location) {
+        throw new Error('Please enter a location.');
+      }
+
       const equipmentData = {
         name: formData.name,
-        model: formData.model || null,
+        model: formData.model || 'N/A',
         serial_id: formData.serial_id,
         status: formData.status,
-        location: formData.location || null,
-        purchase_date: formData.purchase_date || null,
-        warranty_expiration: formData.warranty_expiration || null,
-        equipment_condition: formData.equipment_condition
+        location: formData.location,
+        purchase_date: formData.purchase_date || new Date().toISOString().split('T')[0],
+        warranty_expiration: formData.warranty_expiration || new Date().toISOString().split('T')[0]
       };
 
-      // Create optimistic item with temporary ID
-      const optimisticEquipment = {
-        id: `temp-${Date.now()}`,
-        ...equipmentData,
-        created_at: new Date().toISOString()
-      };
+      // Make API call FIRST (wait for it)
+      console.log('🔄 Sending equipment to database:', equipmentData);
+      
+      // Add timeout to catch hanging requests
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Database insert timeout - please check your connection')), 10000)
+      );
+      
+      const newEquipment = await Promise.race([
+        createEquipment(equipmentData),
+        timeoutPromise
+      ]);
+      
+      console.log('✅ Equipment created successfully:', newEquipment);
 
-      // Immediately add to local state (optimistic update)
-      setEquipment(prev => [optimisticEquipment, ...prev]);
+      // Immediately add to state (don't wait for realtime)
+      console.log('➕ Adding equipment to state immediately');
+      setEquipment(prev => {
+        console.log('Current equipment count:', prev.length);
+        const exists = prev.some(eq => eq.id === newEquipment.id);
+        if (exists) {
+          console.log('⚠️ Equipment already exists, not adding');
+          return prev;
+        }
+        const newState = [newEquipment, ...prev];
+        console.log('✅ New equipment count:', newState.length);
+        return newState;
+      });
 
       // Reset form immediately
       setFormData({
         name: '',
         model: '',
         serial_id: '',
-        status: 'Available',
+        status: '',
         location: '',
         purchase_date: '',
-        warranty_expiration: '',
-        equipment_condition: 'Good'
+        warranty_expiration: ''
       });
 
-      // Close modal or navigate immediately (don't wait for API)
+      // Close modal or navigate immediately
       if (isModal && onClose) {
         onClose();
       } else if (!isModal) {
         setCurrentView('equipment');
-      }
-
-      // Make API call in background with captured data
-      const newEquipment = await createEquipment(equipmentData);
-
-      console.log('✅ Equipment created successfully:', newEquipment);
-
-      // Simply remove the temp item - real-time subscription will add the real one
-      if (newEquipment && newEquipment.id) {
-        console.log('🧹 Cleaning up temp equipment, real-time will add real item');
-        setEquipment(prev => prev.filter(eq => 
-          !eq.id || typeof eq.id !== 'string' || !eq.id.startsWith('temp-') || 
-          !(eq.serial_id === equipmentData.serial_id && eq.name === equipmentData.name)
-        ));
       }
 
       // Add audit log
@@ -113,14 +123,6 @@ const AddEquipment = ({
     } catch (error) {
       console.error('❌ Failed to add equipment:', error);
       setError(error.message || 'Failed to add equipment. Please try again.');
-      
-      // Remove only the specific failed optimistic item
-      setEquipment(prev => prev.filter(eq => {
-        if (!eq.id || typeof eq.id !== 'string' || !eq.id.startsWith('temp-')) {
-          return true;
-        }
-        return !(eq.serial_id === formData.serial_id && eq.name === formData.name);
-      }));
     } finally {
       setLoading(false);
     }
@@ -203,24 +205,13 @@ const AddEquipment = ({
                 onChange={(e) => setFormData({...formData, status: e.target.value})}
                 disabled={loading}
               >
+                <option value="">Choose Status</option>
                 <option value="Available">Available</option>
                 <option value="Broken">Broken</option>
                 <option value="Under Maintenance">Under Maintenance</option>
               </select>
             </div>
-            <div className="form-group">
-              <label className="form-label">Condition</label>
-              <select
-                className="form-select"
-                value={formData.equipment_condition}
-                onChange={(e) => setFormData({...formData, equipment_condition: e.target.value})}
-                disabled={loading}
-              >
-                <option value="Good">Good</option>
-                <option value="Needs Repair">Needs Repair</option>
-                <option value="Broken">Broken</option>
-              </select>
-            </div>
+            {/* Condition removed: rely on Status only */}
           </div>
 
           <div className="form-group">

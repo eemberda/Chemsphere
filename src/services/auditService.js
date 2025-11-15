@@ -24,7 +24,8 @@ export const auditService = {
       // Define valid audit actions based on your enum
       const validActions = [
         'CREATE', 'UPDATE', 'DELETE', 'VIEW', 'LOGIN', 'LOGOUT',
-        'VERIFY_USER', 'UPDATE_USER_ROLE', 'ACTIVATE_USER', 'DEACTIVATE_USER', 'DELETE_USER'
+        'VERIFY_USER', 'UPDATE_USER_ROLE', 'ACTIVATE_USER', 'DEACTIVATE_USER', 'DELETE_USER',
+        'FLAG_USER_FOR_DELETION'
       ];
 
       // Validate and fallback action if needed
